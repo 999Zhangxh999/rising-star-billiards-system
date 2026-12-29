@@ -47,8 +47,9 @@ describe('pkg-admin 账目导出', () => {
     expect(csv).toContain('"01,""A""号台"')
   })
 
-  it('文件名保留营业日与球台信息并剔除非法字符', () => {
+  it('文件名保留营业日、球台与渠道筛选信息并剔除非法字符', () => {
     expect(ledgerFileName('12月29日', '01')).toBe('账目-12月29日-01号台.csv')
     expect(ledgerFileName('12月29日')).toBe('账目-12月29日-全部球台.csv')
+    expect(ledgerFileName('12月29日', undefined, '美团')).toBe('账目-12月29日-全部球台-美团.csv')
   })
 })

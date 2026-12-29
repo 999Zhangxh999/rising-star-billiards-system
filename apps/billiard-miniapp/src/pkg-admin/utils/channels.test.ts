@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { toChannelDisplays } from './channels'
+import { channelOptionsOf, toChannelDisplays } from './channels'
 import { sumCents } from './money'
 
 describe('经营首页收入构成映射', () => {
@@ -23,5 +23,16 @@ describe('经营首页收入构成映射', () => {
     expect(displays[0].key).toBe('OTHER_GROUP')
     expect(displays[0].amount).toBe('50.00')
     expect(displays[0].orderCount).toBe(2)
+  })
+
+  it('账目页渠道筛选项首项为全部渠道，其余按固定业务顺序排列', () => {
+    expect(channelOptionsOf(['DEPOSIT', 'MEITUAN', 'KUAISHAN', 'REGULAR', 'DOUYIN'])).toEqual([
+      { key: undefined, label: '全部渠道' },
+      { key: 'REGULAR', label: '常规消费' },
+      { key: 'MEITUAN', label: '美团' },
+      { key: 'DOUYIN', label: '抖音' },
+      { key: 'KUAISHAN', label: '其他团购' },
+      { key: 'DEPOSIT', label: '超时押金' },
+    ])
   })
 })

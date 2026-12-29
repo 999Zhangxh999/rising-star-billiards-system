@@ -35,8 +35,9 @@ export function buildLedgerCsv(
   return '\uFEFF' + lines.join('\r\n')
 }
 
-export function ledgerFileName(dayLabel: string, tableCode?: string): string {
+export function ledgerFileName(dayLabel: string, tableCode?: string, channelLabel?: string): string {
   const safeDay = dayLabel.replace(/[^\d年月日-]/g, '') || '营业日'
   const safeTable = tableCode ? `${tableCode}号台` : '全部球台'
-  return `账目-${safeDay}-${safeTable}.csv`
+  const safeChannel = channelLabel ? `-${channelLabel.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '')}` : ''
+  return `账目-${safeDay}-${safeTable}${safeChannel}.csv`
 }

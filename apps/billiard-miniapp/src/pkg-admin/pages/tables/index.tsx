@@ -8,6 +8,7 @@ import AdminTabs from '../../components/AdminTabs'
 import StatusTag, { type TagTone } from '../../components/StatusTag'
 import type { Breakdown } from '../../types'
 import { formatDuration, tableStatusLabel } from '../../utils/money'
+import { MAP_LEGEND, tableMapAppearance } from '../../utils/table-map'
 import './index.css'
 
 function toneOf(status: Table['status']): TagTone {
@@ -21,6 +22,7 @@ export default function Tables() {
   const router = useRouter()
   const [items, setItems] = useState<Table[]>([])
   const [seconds, setSeconds] = useState<Record<string, number>>({})
+  const [selectedId, setSelectedId] = useState<string>()
   const [busy, setBusy] = useState(false)
 
   async function load() {
@@ -31,6 +33,7 @@ export default function Tables() {
         api.admin.breakdown('tables', router.params.businessDayId),
       ])
       setItems(board.items)
+      setSelectedId(prev => prev && board.items.some(t => t.id === prev) ? prev : board.items[0]?.id)
       const map: Record<string, number> = {}
       rows.forEach((r: Breakdown) => { map[r.key] = r.seconds })
       setSeconds(map)
@@ -42,13 +45,50 @@ export default function Tables() {
   }
   useDidShow(() => { void load() })
 
+  const selected = items.find(t => t.id === selectedId)
+
   return <View className='adm-tables'>
     <View className='adm-tables-head'>
       <Text className='adm-tables-title'>实时台态</Text>
       <Text className='adm-tables-note'>只读查看 · 管理员不提供开关台或代客预约</Text>
     </View>
+
+    <View className='adm-map-card'>
+      <View className='adm-map-title'>球房平面地图</View>
+      <View className='adm-map'>
+        {items.map(table => {
+          const appearance = tableMapAppearance(table.status)
+          return <View
+            className={`adm-map-dot ${appearance.className}${selectedId === table.id ? ' adm-map-dot--selected' : ''}`}
+            style={{ left: `${table.mapX}%`, top: `${table.mapY}%` }}
+            hoverClass='adm-map-hover'
+            key={table.id}
+            onClick={() => setSelectedId(table.id)}>
+            <Text className='adm-map-code'>{table.code}</Text>
+            <Text className='adm-map-status'>{appearance.shortLabel}</Text>
+          </View>
+        })}
+      </View>
+      <View className='adm-map-legend'>
+        {MAP_LEGEND.map(legend => (
+          <View className='adm-map-legend-item' key={legend.status}>
+            <View className={`adm-map-swatch ${legend.className}`} />
+            <Text>{legend.label}</Text>
+          </View>
+        ))}
+      </View>
+      {selected && <View className='adm-map-detail'>
+        <Text className='adm-map-detail-title'>{selected.code} 号台 · {tableMapAppearance(selected.status).label}</Text>
+        <Text className='adm-map-detail-meta'>{selected.type} · 用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>
+        {selected.reservationPaused && <Text className='adm-map-detail-paused'>线上预约已暂停</Text>}
+      </View>}
+    </View>
+
+    <View className='adm-tables-list-title'>球台明细</View>
     {items.map(table => (
-      <View className='adm-table-card' key={table.id}>
+      <View className={`adm-table-card${selectedId === table.id ? ' adm-table-card--selected' : ''}`} key={table.id}
+        hoverClass='adm-table-hover'
+        onClick={() => setSelectedId(table.id)}>
         <View className='adm-table-top'>
           <Text className='adm-table-code'>{table.code} 号台</Text>
           <StatusTag text={tableStatusLabel(table.status)} tone={toneOf(table.status)} />

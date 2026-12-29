@@ -1,17 +1,19 @@
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
-import type { Day, Ledger, Table } from '@star/api'
+import type { Day, Ledger } from '@star/api'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
 import CorrectionEditor from '../../components/CorrectionEditor'
 import GroupActualEditor from '../../components/GroupActualEditor'
 import StatusTag from '../../components/StatusTag'
 import { buildLedgerCsv, ledgerFileName } from '../../utils/export'
+import { channelOptionsOf, type ChannelOption } from '../../utils/channels'
 import { formatClock, formatDate, formatDuration, formatMoney, ledgerTypeLabel } from '../../utils/money'
 import './index.css'
 
 const SIZE = 20
+const ALL_CHANNELS: ChannelOption = { key: undefined, label: '全部渠道' }
 
 export default function LedgerPage() {
   const router = useRouter()
@@ -23,18 +25,19 @@ export default function LedgerPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [channelOptions, setChannelOptions] = useState<ChannelOption[]>([ALL_CHANNELS])
+  const [channel, setChannel] = useState<string | undefined>(router.params.channel)
   const [activeEditor, setActiveEditor] = useState<{ id: string; kind: 'group' | 'correction' } | null>(null)
 
   const tableId = router.params.tableId
-  const channel = router.params.channel
 
-  async function fetchPage(targetDay: string | undefined, targetPage: number, append: boolean) {
+  async function fetchPage(targetDay: string | undefined, targetPage: number, append: boolean, targetChannel = channel) {
     setLoading(true)
     try {
       const result = await api.admin.ledger({
         businessDayId: targetDay,
         tableId,
-        channel,
+        channel: targetChannel,
         page: targetPage,
         size: SIZE,
       })
@@ -56,9 +59,14 @@ export default function LedgerPage() {
       board.items.forEach(t => { map[t.id] = t.code })
       setTableMap(map)
       const target = day ?? dayId ?? dayPage.items[0]?.id
+      const breakdown = await api.admin.breakdown('channels', target)
+      const options = channelOptionsOf(breakdown.map(b => b.key))
+      const nextChannel = channel && options.some(o => o.key === channel) ? channel : undefined
+      setChannelOptions(options)
+      setChannel(nextChannel)
       setDayId(target)
       setItems([])
-      await fetchPage(target, 1, false)
+      await fetchPage(target, 1, false, nextChannel)
     } catch (error) {
       Taro.showToast({ title: describeError(error), icon: 'none' })
     }
@@ -72,10 +80,10 @@ export default function LedgerPage() {
   }
   useReachBottom(() => loadMore())
 
-  async function fetchAllRows(targetDay: string | undefined): Promise<Ledger[]> {
+  async function fetchAllRows(targetDay: string | undefined, targetChannel = channel): Promise<Ledger[]> {
     const all: Ledger[] = []
     for (let p = 1; p <= 20; p++) {
-      const res = await api.admin.ledger({ businessDayId: targetDay, tableId, channel, page: p, size: 100 })
+      const res = await api.admin.ledger({ businessDayId: targetDay, tableId, channel: targetChannel, page: p, size: 100 })
       all.push(...res.items)
       if (all.length >= res.total || res.items.length === 0) break
     }
@@ -96,7 +104,8 @@ export default function LedgerPage() {
       const rows = await fetchAllRows(dayId)
       const dayLabel = selectedDay ? formatDate(selectedDay.businessDate) : '营业日'
       const csv = buildLedgerCsv(rows, dayLabel, tableMap)
-      const fileName = ledgerFileName(dayLabel, tableId ? tableMap[tableId] : undefined)
+      const fileName = ledgerFileName(dayLabel, tableId ? tableMap[tableId] : undefined,
+        channel ? channelOptions.find(o => o.key === channel)?.label : undefined)
       Taro.hideLoading()
       if (choice.tapIndex === 0) {
         await Taro.setClipboardData({ data: csv })
@@ -130,12 +139,16 @@ export default function LedgerPage() {
   }
 
   const dayIndex = Math.max(0, days.findIndex(d => d.id === dayId))
+  const channelIndex = Math.max(0, channelOptions.findIndex(o => o.key === channel))
   const selectedDay = days.find(d => d.id === dayId)
+  const selectedChannel = channelOptions.find(o => o.key === channel)
   const hasMore = items.length < total
 
   return <View className='adm-ledger'>
     <View className='adm-ledger-head'>
-      <Text className='adm-ledger-title'>{tableId ? `单台账目 · ${tableMap[tableId] ?? ''}号台` : '全部账目'}</Text>
+      <Text className='adm-ledger-title'>
+        {tableId ? `单台账目 · ${tableMap[tableId] ?? ''}号台` : '全部账目'}{channel ? ` · ${selectedChannel?.label ?? ''}` : ''}
+      </Text>
       <Text className='adm-ledger-count'>共 {total} 笔</Text>
     </View>
 
@@ -145,14 +158,39 @@ export default function LedgerPage() {
         onChange={e => {
           const day = days[Number(e.detail.value)]
           if (!day || day.id === dayId) return
-          setDayId(day.id)
-          setItems([])
-          setActiveEditor(null)
-          void fetchPage(day.id, 1, false)
+          void (async () => {
+            try {
+              const breakdown = await api.admin.breakdown('channels', day.id)
+              const options = channelOptionsOf(breakdown.map(b => b.key))
+              const nextChannel = channel && options.some(o => o.key === channel) ? channel : undefined
+              setChannelOptions(options)
+              setChannel(nextChannel)
+              setDayId(day.id)
+              setItems([])
+              setActiveEditor(null)
+              await fetchPage(day.id, 1, false, nextChannel)
+            } catch (error) {
+              Taro.showToast({ title: describeError(error), icon: 'none' })
+            }
+          })()
         }}>
         <View className='adm-ledger-day'>
           <Text>营业日：{selectedDay ? formatDate(selectedDay.businessDate) : '全部'}</Text>
           <Text className='adm-ledger-switch'>切换</Text>
+        </View>
+      </Picker>
+      <Picker mode='selector' range={channelOptions.map(o => o.label)} value={channelIndex}
+        onChange={e => {
+          const option = channelOptions[Number(e.detail.value)]
+          if (!option || option.key === channel) return
+          setChannel(option.key)
+          setItems([])
+          setActiveEditor(null)
+          void fetchPage(dayId, 1, false, option.key)
+        }}>
+        <View className='adm-ledger-day adm-ledger-filter'>
+          <Text>渠道：{selectedChannel?.label ?? '全部渠道'}</Text>
+          <Text className='adm-ledger-switch'>筛选</Text>
         </View>
       </Picker>
       <View className='adm-ledger-note'>团购按实际到账金额计入收入；超时扣除押金单列计入总收入。日结后错账更正金额归原营业日。</View>

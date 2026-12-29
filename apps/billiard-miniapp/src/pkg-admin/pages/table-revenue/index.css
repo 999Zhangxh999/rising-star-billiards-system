@@ -3,17 +3,17 @@
 .adm-trev-title { display: block; font-size: 38px; font-weight: 700; color: #123f35; }
 .adm-trev-sub { display: block; font-size: 24px; color: #5b7369; margin-top: 6px; }
 .adm-trev-total {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   background: #123f35;
   color: #ffffff;
   border-radius: 18px;
   padding: 26px 28px;
   font-size: 26px;
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
-.adm-trev-amount { font-size: 48px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-trev-total-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.adm-trev-total-fee { margin-top: 14px; padding-top: 14px; border-top: 1px solid rgba(255, 255, 255, 0.25); font-size: 24px; }
+.adm-trev-amount { font-size: 42px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-trev-note { font-size: 24px; color: #5b7369; line-height: 1.5; margin-bottom: 18px; }
 .adm-trev-empty { text-align: center; color: #5b7369; padding: 48px 20px; font-size: 27px; }
 .adm-trev-card {
   background: #ffffff;
@@ -25,6 +25,26 @@
 .adm-trev-hover { background: #f0f6f2; }
 .adm-trev-card-top { display: flex; justify-content: space-between; align-items: center; }
 .adm-trev-code { font-size: 31px; font-weight: 700; color: #18342e; }
-.adm-trev-money { font-size: 32px; font-weight: 700; color: #12634e; font-variant-numeric: tabular-nums; }
-.adm-trev-meta { font-size: 26px; color: #5b7369; margin: 10px 0; }
-.adm-trev-link { font-size: 26px; color: #12634e; }
+.adm-trev-fee { font-size: 32px; font-weight: 700; color: #12634e; font-variant-numeric: tabular-nums; }
+.adm-trev-meta { font-size: 26px; color: #5b7369; margin: 10px 0 12px; }
+.adm-trev-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 25px;
+  color: #5b7369;
+  padding: 8px 0;
+  border-top: 1px solid #eef2ef;
+  font-variant-numeric: tabular-nums;
+}
+.adm-trev-line-strong { color: #18342e; font-weight: 600; }
+.adm-trev-alert {
+  margin-top: 12px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff4e0;
+  color: #9a5b10;
+  font-size: 24px;
+  line-height: 1.5;
+}
+.adm-trev-link { font-size: 26px; color: #12634e; margin-top: 12px; }
