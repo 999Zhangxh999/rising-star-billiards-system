@@ -1,0 +1,7 @@
+CREATE TABLE staff_account (
+    username VARCHAR(64) PRIMARY KEY,
+    password_hash VARCHAR(100) NOT NULL,
+    role VARCHAR(12) NOT NULL CHECK (role IN ('STAFF','ADMIN')),
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
+);

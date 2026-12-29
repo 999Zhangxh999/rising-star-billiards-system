@@ -25,7 +25,7 @@ A 和 C 分别维护分包里的 `routes.json`。构建脚本自动合并两份�
 pnpm install --frozen-lockfile
 ```
 
-**终端一，启动本地临时后端。** 不需要 Docker 或已有数据库。使用 H2 内存库和测试缓存，停止进程后数据清空。开发账号 `staff01`、`admin01` 的临时密码在启动终端显示，仅本次有效。遇到 Maven 镜像问题可在命令后加 `-Settings infra/maven-central.xml` 使用 Maven Central。
+**终端一，启动本地临时后端。** 不需要 Docker 或已有数据库。使用 H2 内存库和测试缓存，停止进程后数据清空。开发账号 `staff01`、`admin01` 的初始密码取自 .env.local，沙盒启动时显示。重启沙盒仍使用同一组密码。遇到 Maven 镜像问题可在命令后加 `-Settings infra/maven-central.xml` 使用 Maven Central。
 
 ```powershell
 ./scripts/start-sandbox.ps1
@@ -55,7 +55,7 @@ pnpm dev:weapp
 
 ### 全容器模式
 
-Docker Desktop 正常运行后，先停止临时后端，避免 8080 端口冲突。首次启动生成私有环境文件。本机若已存在则直接使用。密码分别取 `STAFF_PASSWORD` 和 `ADMIN_PASSWORD`，不要把文件提交或发给他人。
+Docker Desktop 正常运行后，先停止临时后端，避免 8080 端口冲突。首次启动生成私有环境文件。本机若已存在则直接使用。首次初始化时密码分别取 `STAFF_PASSWORD` 和 `ADMIN_PASSWORD`，后续从数据库读取 BCrypt 密码哈希。
 
 ```powershell
 if (!(Test-Path -LiteralPath .env.local)) { ./scripts/init-dev.ps1 }

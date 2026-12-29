@@ -24,7 +24,7 @@ scripts\start-web-mysql.cmd
 
 微信小程序同样在项目根目录执行 `set "API_ORIGIN=http://127.0.0.1:18080"` 后再执行 `pnpm dev:weapp`。PowerShell 对应写法为 `$env:API_ORIGIN='http://127.0.0.1:18080'`。默认 8080 启动时，直接在新终端运行 `pnpm dev:web` 和 `pnpm dev:weapp`。切换后端后请重新登录。
 
-**账号**：营业员 staff01 和老板 admin01 分别使用项目根目录 .env.local 中的 STAFF_PASSWORD、ADMIN_PASSWORD。它们在重启后有效。顾客使用四位模拟账号。原沙盒使用 H2，沙盒中的临时记录不会自动导入 MySQL。
+**账号**：营业员 staff01 和老板 admin01 首次初始化时分别使用 .env.local 的 STAFF_PASSWORD、ADMIN_PASSWORD，之后通过 staff_account 的 BCrypt 哈希验证。重启保留密码。顾客预置 1234 和 5678 两个模拟账号。原沙盒使用 H2，沙盒中的临时记录不会自动导入 MySQL。
 
 ### Workbench 或 VS Code 数据库连接
 
@@ -63,6 +63,7 @@ erDiagram
 | 表 | 业务含义和关键约束 |
 | --- | --- |
 | store_config | 单店配置行，默认押金 20 元。创建预约时复制金额，调价不影响已有订单 |
+| staff_account | 营业员和老板账号、BCrypt 密码哈希、角色、启用状态、创建时间 |
 | customer | 模拟顾客 ID、手机号、昵称。手机号唯一，正常列表展示脱敏信息 |
 | business_day | 打卡开班、收班时间、营业日期。open_guard 唯一保证同时最多一个开放营业日 |
 | attendance_record | 营业日与营业员组成联合主键，记录上班和下班 |
@@ -117,7 +118,7 @@ ORDER BY d.opened_at DESC;
 
 ## 三、迁移和运行维护
 
-1. V1__store.sql 建立正式表结构，V2__demo.sql 在 dev/test 写入演示球台和套餐，V3__business_integrity.sql 增加金额、状态、退款一致性检查和查询索引。现有库升级前先备份并检查历史脏数据。后续追加 V4 及更高版本，避免重写已执行的迁移。
+1. V1__store.sql 建立正式表结构，V2__demo.sql 在 dev/test 写入演示球台和套餐，V3__business_integrity.sql 增加金额、状态、退款一致性检查和查询索引。现有库升级前先备份并检查历史脏数据。V4__staff_accounts.sql 建立营业员与老板账号表，dev/test 启动时以配置中的密码首次填充哈希并预置两名顾客。后续追加 V5 及更高版本，避免重写已执行的迁移。
 2. 停止前台后端使用 Ctrl+C。关闭项目数据库和 Redis 时使用下面的命令，保留数据卷。再次运行启动脚本即可恢复。删除数据卷会清空数据库。
 3. 每日收班后和升级前运行备份命令。备份文件在项目 .local/backups，包含手机号等敏感数据，应限制访问并加密异地保存。凭据与数据库备份分开保管。建议保留最近 30 天，每月演练恢复。
 
@@ -133,3 +134,7 @@ docker compose --env-file .env.local -f infra/compose.yaml -f infra/compose.loca
 本次 MySQL 8.0.46 已成功执行 V1 至 V3。通过 HTTP 模拟登录写入测试账号 1234，重启容器后仍有 1 个测试账号、11 张球台。备份导入独立恢复库后，记录数和 3 条迁移记录一致。独立测试库执行 9 项业务用例全部通过，常规 Maven 验证 10 项测试通过。业务库未写入虚构营业额。
 
 当前为持久化开发环境。正式投入营业前需单独创建生产库与最小权限运行账号，由迁移账号执行 DDL，关闭测试网关和演示种子，接入真实身份与押金网关，完善手机号保护、加密连接、异地备份及故障恢复。当前脚本提供手动备份，尚未部署定时任务。
+
+### 测试账号初始化验证
+
+V4 已在本机 MySQL 8.0.46 执行成功。staff01 和 admin01 已持久化，密码以 BCrypt 哈希保存。预置顾客 wx-1234、wx-5678，四个账号的登录接口均验证通过。下次启动只补齐缺失账号，不覆盖已有账号和密码。测试凭据保存在本机 .env.local。
