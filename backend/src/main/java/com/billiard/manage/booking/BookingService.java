@@ -149,7 +149,10 @@ public class BookingService {
         check(b.status() != FULFILLED && b.status() != FULFILLED_LATE, "BOOKING_ALREADY_FULFILLED", "已开台");
         boolean late = b.status() == TIMED_OUT;
         check(late || b.validAt(store.now()), "BOOKING_NOT_OPENABLE", "不能开台");
-        check(b.tableId().equals(input.tableId()), "TABLE_MISMATCH", "当前只支持原台");
+        if (late) {
+            check(tables.get(b.tableId()).free(), "TABLE_NOT_AVAILABLE", "原台不可用，请按未预约顾客另开现场单");
+        }
+        check(b.tableId().equals(input.tableId()), "TABLE_MISMATCH", "预约只支持原台，其他球台请按现场开台处理");
         if (!late) tables.release(b.tableId(), id);
         var order = orders.open(staff, input, id);
         transition(b, late ? FULFILLED_LATE : FULFILLED, null);

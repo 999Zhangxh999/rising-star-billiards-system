@@ -1,7 +1,7 @@
 import { client, type Transport } from './transport'
 import type {
   Arrival, Attendance, Board, Booking, Breakdown, Correction, CorrectionInput, Day, GroupInput, Ledger,
-  Offer, Order, Overview, Page, Session, Shift, Table, TableInput,
+  Offer, OfferInput, Order, Overview, Page, Session, Shift, Table, TableInput,
 } from './models'
 export * from './models'
 export * from './transport'
@@ -53,6 +53,15 @@ export function createApi(transport: Transport) {
       revenue: (id: string, amount: string, reason?: string) =>
         post<Booking>('/staff/reservations/' + id + '/deposit-revenue', { amount, reason }),
       packages: () => call<Offer[]>('/staff/group-packages'),
+      allPackages: () => call<Offer[]>('/staff/group-packages?includeDisabled=true'),
+      createPackage: (input: OfferInput, key?: string) =>
+        call<Offer>('/staff/group-packages', 'POST', input, key),
+      editPackage: (id: string, input: Partial<OfferInput>, key?: string) =>
+        call<Offer>('/staff/group-packages/' + id, 'PATCH', input, key),
+      transfer: (id: string, fromTableId: string, toTableId: string, key?: string) =>
+        call<Order>('/staff/consumptions/' + id + '/transfer', 'POST', { fromTableId, toTableId }, key),
+      setContinuation: (id: string, continueAsRegular: boolean, key?: string) =>
+        call<Order>('/staff/consumptions/' + id + '/continuation', 'PATCH', { continueAsRegular }, key),
       regular: (tableId: string) => post<Order>('/staff/consumptions/regular', { tableId }),
       group: (body: GroupInput) => post<Order>('/staff/consumptions/group', body),
       orders: (params?: Filters) => call<Page<Order>>('/staff/consumptions' + query(params)),

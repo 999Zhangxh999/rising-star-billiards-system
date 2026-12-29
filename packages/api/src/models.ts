@@ -43,10 +43,24 @@ export interface Booking {
 }
 export type Day = { id: string; status: 'OPEN' | 'CLOSED'; businessDate: string; openedAt: Timestamp; closedAt: Timestamp | null }
 export type Shift = { day: Day | null; onDuty: boolean; serverTime: Timestamp }
-export type Offer = { id: string; name: string; minutes: number; channel: string; faceAmount: Amount }
+export type OfferInput = {
+  name: string
+  channel: 'MEITUAN' | 'DOUYIN' | 'OTHER'
+  minutes: number
+  faceAmount: Amount
+  enabled?: boolean
+}
+export type Offer = { id: string; name: string; minutes: number; channel: string; faceAmount: Amount; enabled: boolean }
 export type GroupInput = { tableId: string; packageId: string; faceAmount: Amount; oldSystemOpened: true }
 export type Arrival = { tableId: string; type: 'REGULAR' } | (GroupInput & { type: 'GROUP' })
 export interface Order {
+  businessDayId: string
+  bookingId: string | null
+  packageId: string | null
+  packageName: string | null
+  plannedMinutes: number | null
+  continueAsRegular: boolean
+  sourceGroupId: string | null
   id: string
   type: 'REGULAR' | 'GROUP'
   tableId: string
@@ -71,7 +85,7 @@ export interface Overview {
   activeBookingCount: number
   serverTime: Timestamp
 }
-export type Ledger = Omit<Order, 'plannedEndAt' | 'type' | 'status'> & {
+export type Ledger = Pick<Order, 'id' | 'tableId' | 'startedAt' | 'endedAt' | 'faceAmount' | 'actualAmount'> & {
   type: Order['type'] | 'DEPOSIT'
   status: string
   businessDayId: string

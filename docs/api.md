@@ -4,6 +4,8 @@
 
 开发环境看 [Swagger UI](http://127.0.0.1:8080/swagger-ui.html)。以下路径均带前缀 `/api/v1`。共享类型在 [models.ts](../packages/api/src/models.ts)，请求方法在 [index.ts](../packages/api/src/index.ts)。暂未封装的方法可以经 `api.call<T>` 调用，方法中的路径不要重复写前缀。
 
+吧台新功能参阅 [换台、到期转常规及套餐维护](staff-sessions.md)。
+
 ## 请求约定
 
 - 登录后发送 `Authorization: Bearer <accessToken>`。业务写入传 UUID 格式的 `Idempotency-Key`。同一次操作重试复用标识。相同标识换路径或请求体返回 409。只有登录、刷新、退出和短期票据不走业务回执。
@@ -37,9 +39,9 @@
 | --- | --- |
 | 查看当前班次 | `GET /staff/business-days/current`，返回 `day / onDuty / serverTime` |
 | 常规现场开台 | `POST /staff/consumptions/regular`，只传 `{"tableId":"1"}` |
-| 团购现场开台 | `GET /staff/group-packages` 取预置套餐。`POST /staff/consumptions/group` 传 `{"tableId":"2","packageId":"dy2","faceAmount":"58.00","oldSystemOpened":true}` |
+| 团购现场开台 | `GET /staff/group-packages` 取当前启用的套餐。`POST /staff/consumptions/group` 传 `{"tableId":"2","packageId":"dy2","faceAmount":"58.00","oldSystemOpened":true}` |
 | 预约转团购 | 走预约 `open-session`，在团购请求体上增加 `"type":"GROUP"` |
-| 迟到通融 | 原营业日先 `open-session`，需退押金时另调 `POST /staff/reservations/{id}/refund-deposit` |
+| 迟到通融 | 原台空闲时在原营业日先 `open-session`，原台已占用则按散客另开现场单。通融开台后，需退押金时另调 `POST /staff/reservations/{id}/refund-deposit` |
 | 超时押金实收 | `POST /staff/reservations/{id}/deposit-revenue`，传 `{"amount":"20.00","reason":"确认扣留"}`，退款后手动更正为 0 |
 | 关台前后 | `GET /staff/consumptions` 查询；`PATCH /staff/consumptions/{id}/amount` 传 `field / amount / reason`，仅限本营业日允许的字段 |
 | 收班 | `POST /staff/business-days/close-and-clock-out` 传 `allTablesCleared / noTablesInUse / lightsOff` 三个布尔值，均须为 true |

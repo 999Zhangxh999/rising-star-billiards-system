@@ -11,23 +11,26 @@ import static com.billiard.manage.common.BusinessError.*;
 
 @Service
 public class OrderService {
-    public record Offer(String id, String name, String channel, int minutes, BigDecimal faceAmount) {}
+    public record Transfer(String orderId, String fromTableId, String toTableId, LocalDateTime movedAt, String actor) {}
+    public record Move(String fromTableId, String toTableId) {}
     public record Open(String tableId, String type, String packageId, String faceAmount, Boolean oldSystemOpened) {}
     public record Change(String field, String amount, String reason) {}
     private final OrderMapper mapper;
+    private final PackageService packages;
     private final TableService tables;
     private final Store store;
     private final DayService days;
 
-    public OrderService(OrderMapper mapper, TableService tables, Store store, DayService days) {
+    public OrderService(OrderMapper mapper, TableService tables, Store store, DayService days, PackageService packages) {
+        this.packages = packages;
         this.mapper = mapper;
         this.tables = tables;
         this.store = store;
         this.days = days;
     }
 
-    public List<Offer> packages() {
-        return mapper.packages();
+    public List<Transfer> transfers(String day) {
+        return mapper.transfers(day);
     }
 
     public List<Consumption> list(String day) {
@@ -45,21 +48,65 @@ public class OrderService {
         Consumption order;
         if ("GROUP".equals(input.type)) {
             validate(Boolean.TRUE.equals(input.oldSystemOpened), "GROUP_CONFIRMATION_REQUIRED", "请确认团购已在原系统开台");
-            var offer = packages().stream().filter(p -> p.id.equals(input.packageId)).findFirst()
-                    .orElseThrow(() -> new BusinessError(422, "PACKAGE_INVALID", "请选择预置套餐"));
-            order = new Consumption(id, day.id(), input.tableId, booking, input.type, offer.channel,
-                    offer.id, offer.name, offer.minutes, Money.parse(input.faceAmount), null,
-                    now, now.plusMinutes(offer.minutes), null, actor);
+            var offer = packages.available(input.packageId);
+            var face = input.faceAmount == null ? offer.faceAmount() : Money.parse(input.faceAmount);
+            order = new Consumption(id, day.id(), input.tableId, booking, input.type, offer.channel(),
+                    offer.id(), offer.name(), offer.minutes(), face, null,
+                    now, now.plusMinutes(offer.minutes()), null, actor, false, null);
         } else {
             validate("REGULAR".equals(input.type) && input.packageId == null && input.faceAmount == null
                     && input.oldSystemOpened == null, "TYPE_INVALID", "常规开台只需选择球台");
-            order = new Consumption(id, day.id(), input.tableId, booking, input.type, "REGULAR", null, null,
-                    null, null, null, now, null, null, actor);
+            order = regular(id, day.id(), input.tableId, booking, now, actor, null);
         }
-        tables.take(input.tableId, "SESSION_" + input.type, id);
+        return start(order);
+    }
+
+    private Consumption regular(String id, String day, String table, String booking, LocalDateTime time,
+                                String actor, String sourceGroupId) {
+        return new Consumption(id, day, table, booking, "REGULAR", "REGULAR", null, null,
+                null, null, null, time, null, null, actor, false, sourceGroupId);
+    }
+
+    private Consumption start(Consumption order) {
+        tables.take(order.tableId(), "SESSION_" + order.type(), order.id());
         mapper.insert(order);
-        store.audit(actor, "OPEN_SESSION", id, null, input.tableId, input.type);
+        store.audit(order.openedBy(), "OPEN_SESSION", order.id(), null, order.tableId(), order.type());
         return order;
+    }
+
+    private void requireLive(Consumption order, LocalDateTime now) {
+        check(order.endedAt() == null, "ORDER_CLOSED", "消费单已关闭");
+        check(!order.group() || now.isBefore(order.plannedEndAt()), "GROUP_EXPIRED", "团购已到期，请刷新台态");
+    }
+
+    public Consumption transfer(String actor, String id, Move move) {
+        var order = get(id);
+        sameDay(actor, order);
+        validate(move.fromTableId != null && move.toTableId != null && !move.toTableId.isBlank()
+                && !move.fromTableId.equals(move.toTableId), "TRANSFER_INVALID", "请选择不同的目标球台");
+        check(order.tableId().equals(move.fromTableId), "VERSION_CONFLICT", "原球台已变化，请刷新");
+        var target = tables.get(move.toTableId);
+        check(target.free(), "TABLE_NOT_AVAILABLE", "目标球台已停用或被占用");
+        var now = store.now();
+        requireLive(order, now);
+        tables.release(order.tableId(), id);
+        tables.take(target.id(), "SESSION_" + order.type(), id);
+        check(mapper.transfer(id, target.id()) == 1, "ORDER_CLOSED", "消费单已关闭");
+        mapper.logTransfer(id, order.tableId(), target.id(), now, actor);
+        store.audit(actor, "TRANSFER_TABLE", id, order.tableId(), target.id(), null);
+        return get(id);
+    }
+
+    public Consumption continuation(String actor, String id, Boolean enabled) {
+        var order = get(id);
+        sameDay(actor, order);
+        validate(enabled != null && order.group(), "CONTINUATION_INVALID", "请选择团购单并指定是否转常规");
+        requireLive(order, store.now());
+        if (enabled != order.continueAsRegular()) {
+            mapper.continuation(id, enabled);
+            store.audit(actor, "SET_CONTINUATION", id, order.continueAsRegular(), enabled, null);
+        }
+        return get(id);
     }
 
     public Consumption close(String actor, String id, String actualAmount) {
@@ -68,13 +115,24 @@ public class OrderService {
         validate(!order.group() || actualAmount == null, "FIELD_FORBIDDEN", "团购实收由老板录入");
         var amount = order.group() ? null : Money.parse(actualAmount);
         var now = store.now();
-        var end = order.group() && now.isAfter(order.plannedEndAt()) ? order.plannedEndAt() : now;
-        finish(order, end, amount, actor);
+        requireLive(order, now);
+        if (order.continueAsRegular()) {
+            mapper.continuation(id, false);
+            store.audit(actor, "SET_CONTINUATION", id, true, false, "提前关台");
+        }
+        finish(order, now, amount, actor);
         return get(id);
     }
 
     public void expire() {
-        for (var order : mapper.due(store.now())) finish(order, order.plannedEndAt(), null, "system");
+        for (var order : mapper.due(store.now())) {
+            finish(order, order.plannedEndAt(), null, "system");
+            if (order.continueAsRegular()) {
+                var next = start(regular(Store.id(), order.businessDayId(), order.tableId(), null,
+                        order.plannedEndAt(), "system", order.id()));
+                store.audit("system", "CONTINUE_REGULAR", order.id(), null, next.id(), null);
+            }
+        }
     }
 
     private void finish(Consumption order, LocalDateTime time, BigDecimal amount, String actor) {

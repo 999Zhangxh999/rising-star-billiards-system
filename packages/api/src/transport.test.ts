@@ -90,3 +90,26 @@ describe('admin contracts', () => {
     expect(new Set(requests.map(r => r.headers['Idempotency-Key'])).size).toBe(5)
   })
 })
+
+describe('staff session operations', () => {
+  it('uses the consumption ID, explicit switches and retry keys', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    const key = '11111111-2222-4333-8444-555555555555'
+    const offer = { name: '一小时', channel: 'MEITUAN' as const, minutes: 60, faceAmount: '30.00' }
+    await api.staff.packages()
+    await api.staff.allPackages()
+    await api.staff.createPackage(offer)
+    await api.staff.editPackage('mt3', { enabled: false })
+    await api.staff.transfer('order', '1', '2', key)
+    await api.staff.setContinuation('order', false)
+    expect(requests.map(r => [r.method, r.path, r.body])).toEqual([
+      ['GET', '/api/v1/staff/group-packages', undefined],
+      ['GET', '/api/v1/staff/group-packages?includeDisabled=true', undefined],
+      ['POST', '/api/v1/staff/group-packages', offer],
+      ['PATCH', '/api/v1/staff/group-packages/mt3', { enabled: false }],
+      ['POST', '/api/v1/staff/consumptions/order/transfer', { fromTableId: '1', toTableId: '2' }],
+      ['PATCH', '/api/v1/staff/consumptions/order/continuation', { continueAsRegular: false }],
+    ])
+    expect(requests[4].headers['Idempotency-Key']).toBe(key)
+  })
+})

@@ -71,10 +71,13 @@ class StoreFlowTest {
                 c.getMetaData().getURL().startsWith("jdbc:h2:mem:star") ||
                 "rising_star_ephemeral_test".equals(c.getCatalog())));
         assertThat(isolated).as("Only use the disposable test schema").isTrue();
+        db.update("DELETE FROM table_transfer");
+        db.update("DELETE FROM consumption_order WHERE source_group_id IS NOT NULL");
         for (String table : List.of("command_receipt","audit_log","table_occupancy","consumption_order","refund_order",
                 "payment_order","booking","attendance_record","business_day","customer")) {
             db.update("DELETE FROM " + table);
         }
+        db.update("DELETE FROM group_package WHERE id NOT IN ('dy2','mt3')");
         db.update("UPDATE store_config SET deposit_amount=20");
         db.update("DELETE FROM billiard_table WHERE code='TEST-12'");
         db.update("UPDATE billiard_table SET reservation_paused=FALSE,enabled=TRUE");
@@ -414,5 +417,136 @@ class StoreFlowTest {
         assertThat(get(boss,path+"?businessDayId="+day+"&size=1").get("total").asInt()).isEqualTo(4);
         assertThat(get(boss,path+"?businessDayId="+day+"&targetId="+group).get("total").asInt()).isEqualTo(3);
         assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("72.00");
+    }
+
+    private static final String OFFERS = "/staff/group-packages";
+    private static final Map<String, Boolean> CONTINUE = Map.of("continueAsRegular", true);
+
+    private JsonNode openGroup(String table, String offer) throws Exception {
+        return post(staff, ORDER+"group", Map.of("tableId",table,"packageId",offer,"oldSystemOpened",true));
+    }
+
+    @Test
+    void transfersPreserveOneBillAndAttributeTimeToEachTable() throws Exception {
+        post(staff,CLOCK_IN,Map.of());
+        var booking = pay(first,reserve(first,"1"));
+        String id = post(staff,QUEUE+booking.get("bookingId").asText()+"/open-session",
+                Map.of("tableId","1","type","REGULAR")).get("consumptionOrderId").asText();
+        var move = Map.of("fromTableId","1","toTableId","2");
+        String path = ORDER+id+"/transfer";
+        call(boss,"POST",path,move,403);
+        call(staff,"PATCH",ORDER+id+"/continuation",CONTINUE,422);
+        var other = pay(second,reserve(second,"2"));
+        call(staff,"POST",path,move,409);
+        post(second,RESERVE+"/"+other.get("bookingId").asText()+"/cancel",Map.of());
+        call(boss,"PATCH","/admin/tables/2",Map.of("enabled",false),200);
+        call(staff,"POST",path,move,409);
+        call(boss,"PATCH","/admin/tables/2",Map.of("enabled",true,"reservationPaused",true),200);
+        clock.advance(10);
+        String key = Store.id();
+        var result = call(staff,"POST",path,move,200,key);
+        assertThat(call(staff,"POST",path,move,200,key)).isEqualTo(result);
+        assertThat(result.get("bookingId")).isEqualTo(booking.get("bookingId"));
+        assertThat(result.get("tableId").asText()).isEqualTo("2");
+        call(staff,"POST",path,move,409);
+        clock.advance(5);
+        post(staff,path,Map.of("fromTableId","2","toTableId","1"));
+        clock.advance(3);
+        post(staff,ORDER+id+"/close",Map.of("actualAmount","25"));
+        call(staff,"POST",path,move,409);
+        var report = get(boss,"/admin/reports/tables");
+        assertThat(report.get(0).get("seconds").asInt()).isEqualTo(780);
+        assertThat(report.get(0).get("actualAmount").asText()).isEqualTo("25.00");
+        assertThat(report.get(1).get("seconds").asInt()).isEqualTo(300);
+        assertThat(report.get(1).get("orderCount").asInt()).isZero();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM table_transfer",Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void movedGroupContinuesOnceOnCurrentTableAcrossMidnight() throws Exception {
+        var day = post(staff,CLOCK_IN,Map.of());
+        clock.set("23:00");
+        var order = openGroup("1","dy2");
+        String id = order.get("id").asText();
+        String path = ORDER+id+"/continuation";
+        call(boss,"PATCH",path,CONTINUE,403);
+        call(staff,"PATCH",path,CONTINUE,200);
+        clock.advance(20);
+        var moved = post(staff,ORDER+id+"/transfer",Map.of("fromTableId","1","toTableId","2"));
+        assertThat(moved.get("plannedEndAt")).isEqualTo(order.get("plannedEndAt"));
+        assertThat(moved.get("continueAsRegular").asBoolean()).isTrue();
+        clock.advance(100);
+        call(staff,"PATCH",path,Map.of("continueAsRegular",false),409);
+        call(staff,"POST",ORDER+id+"/close",Map.of(),409);
+        clock.advance(4);
+        tick();
+        tick();
+        call(staff,"POST",CLOSE_DAY,CONFIRM,409);
+        var rows = get(staff,"/staff/consumptions").get("items");
+        assertThat(rows.size()).isEqualTo(2);
+        var next = rows.get(0);
+        assertThat(next.get("sourceGroupId").asText()).isEqualTo(id);
+        assertThat(next.get("type").asText()).isEqualTo("REGULAR");
+        assertThat(next.get("tableId").asText()).isEqualTo("2");
+        assertThat(next.get("businessDayId")).isEqualTo(day.get("id"));
+        assertThat(next.get("startedAt")).isEqualTo(order.get("plannedEndAt"));
+        assertThat(rows.get(1).get("endedAt")).isEqualTo(order.get("plannedEndAt"));
+        post(staff,ORDER+next.get("id").asText()+"/close",Map.of("actualAmount","15"));
+        post(staff,CLOSE_DAY,CONFIRM);
+        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("15.00");
+        assertThat(get(boss,"/admin/reports/tables").get(1).get("seconds").asInt()).isEqualTo(6240);
+    }
+
+    @Test
+    void onlyOnDutyStaffCanMaintainOffersAndExistingSnapshotsSurviveChanges() throws Exception {
+        var input = Map.of("name","活动","channel","MEITUAN","minutes",60,"faceAmount","39");
+        call(boss,"POST",OFFERS,input,403);
+        call(staff,"POST",OFFERS,input,409);
+        post(staff,CLOCK_IN,Map.of());
+        String offer = post(staff,OFFERS,input).get("id").asText();
+        String path = OFFERS+"/"+offer;
+        var firstOrder = openGroup("1",offer);
+        call(boss,"PATCH",path,Map.of("minutes",20),403);
+        call(staff,"PATCH",path,Map.of("minutes",0),422);
+        call(staff,"PATCH",path,Map.of("minutes",1.5),422);
+        call(staff,"PATCH",path,Map.of("channel","DEPOSIT"),422);
+        call(staff,"PATCH",path,Map.of("minutes",30,"faceAmount","19.90"),200);
+        var next = openGroup("2",offer);
+        assertThat(next.get("plannedMinutes").asInt()).isEqualTo(30);
+        assertThat(next.get("faceAmount").asText()).isEqualTo("19.90");
+        call(staff,"PATCH",path,Map.of("enabled",false),200);
+        assertThat(get(staff,OFFERS).toString()).doesNotContain(offer);
+        assertThat(get(staff,OFFERS+"?includeDisabled=true").toString()).contains(offer);
+        call(staff,"POST",ORDER+"group",Map.of("tableId","3","packageId",offer,"oldSystemOpened",true),422);
+        String a = ORDER+firstOrder.get("id").asText();
+        String b = ORDER+next.get("id").asText();
+        call(staff,"PATCH",a+"/continuation",CONTINUE,200);
+        call(staff,"PATCH",a+"/continuation",Map.of("continueAsRegular",false),200);
+        call(staff,"PATCH",b+"/continuation",CONTINUE,200);
+        assertThat(post(staff,b+"/close",Map.of()).get("continueAsRegular").asBoolean()).isFalse();
+        clock.advance(31);
+        tick();
+        var old = orders.get(firstOrder.get("id").asText());
+        assertThat(old.endedAt()).isNull();
+        assertThat(old.faceAmount()).isEqualByComparingTo("39");
+        clock.advance(29);
+        tick();
+        assertThat(get(staff,"/staff/consumptions").get("total").asInt()).isEqualTo(2);
+        post(staff,CLOSE_DAY,CONFIRM);
+        call(staff,"PATCH",path,Map.of("enabled",true),409);
+    }
+
+    @Test
+    void lateGuestWithOccupiedTableUsesSeparateWalkInWithoutRefund() throws Exception {
+        post(staff,CLOCK_IN,Map.of());
+        var booking = pay(first,reserve(first,"1"));
+        String id = booking.get("bookingId").asText();
+        clock.advance(31);
+        tick();
+        post(staff,ORDER+"regular",Map.of("tableId","1"));
+        call(staff,"POST",QUEUE+id+"/open-session",Map.of("tableId","2","type","REGULAR"),409);
+        assertThat(post(staff,ORDER+"regular",Map.of("tableId","2")).get("bookingId").isNull()).isTrue();
+        call(staff,"POST",QUEUE+id+"/refund-deposit",Map.of(),409);
+        assertThat(get(first,RESERVE+"/"+id).get("status").asText()).isEqualTo("TIMED_OUT");
     }
 }
