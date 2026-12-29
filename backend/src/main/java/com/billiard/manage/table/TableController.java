@@ -51,12 +51,16 @@ class TableController {
 
     @PostMapping("/admin/tables")
     Api<?> add(Principal actor, @RequestBody TableService.Edit input) {
-        return store.write(actor.getName(), input, () -> tables.save(actor.getName(), null, input));
+        return edit(actor, null, input);
     }
 
     @PatchMapping("/admin/tables/{id}")
     Api<?> edit(Principal actor, @PathVariable String id, @RequestBody TableService.Edit input) {
-        return store.write(actor.getName(), input, () -> tables.save(actor.getName(), id, input));
+        return store.write(actor.getName(), input, () -> {
+            var row = tables.save(actor.getName(), id, input);
+            var day = days.current();
+            return tables.view(row, day != null && day.accepts(store.now()), false);
+        });
     }
 
     @PutMapping("/admin/config/deposit")

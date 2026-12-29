@@ -1,5 +1,8 @@
 import { client, type Transport } from './transport'
-import type { Arrival, Board, Booking, Day, GroupInput, Ledger, Offer, Order, Overview, Page, Session, Shift, Table } from './models'
+import type {
+  Arrival, Attendance, Board, Booking, Breakdown, Correction, CorrectionInput, Day, GroupInput, Ledger,
+  Offer, Order, Overview, Page, Session, Shift, Table, TableInput,
+} from './models'
 export * from './models'
 export * from './transport'
 
@@ -12,6 +15,8 @@ function query(params: Filters = {}) {
 export function createApi(transport: Transport) {
   const { call, refresh } = client(transport)
   const post = <T>(path: string, body: object = {}) => call<T>(path, 'POST', body)
+  const editTable = (id: string, data: Partial<TableInput>, key?: string) =>
+    call<Table>('/admin/tables/' + id, 'PATCH', data, key)
   async function login(path: string, body: object) {
     const session = await post<Session>(path, body)
     transport.save(session)
@@ -58,14 +63,23 @@ export function createApi(transport: Transport) {
     },
     admin: {
       tables: () => call<Board>('/admin/tables'),
-      editTable: (id: string, data: Partial<Pick<Table, 'type' | 'code' | 'mapX' | 'mapY' | 'enabled'>>) =>
-        call('/admin/tables/' + id, 'PATCH', data),
+      editTable,
+      createTable: (data: TableInput, key?: string) => call<Table>('/admin/tables', 'POST', data, key),
+      setTableEnabled: (id: string, enabled: boolean, key?: string) => editTable(id, { enabled }, key),
+      setReservationPaused: (id: string, reservationPaused: boolean, key?: string) =>
+        editTable(id, { reservationPaused }, key),
+      breakdown: (kind: 'channels' | 'tables', businessDayId?: string) =>
+        call<Breakdown[]>('/admin/reports/' + kind + query({ businessDayId })),
+      attendance: (businessDayId?: string) => call<Attendance[]>('/admin/attendance' + query({ businessDayId })),
+      correct: (input: CorrectionInput, key?: string) => call<Correction>('/admin/corrections', 'POST', input, key),
+      corrections: (params: { businessDayId: string; targetId?: string; page?: number; size?: number }) =>
+        call<Page<Correction>>('/admin/corrections' + query(params)),
       days: (params?: Filters) => call<Page<Day>>('/admin/business-days' + query(params)),
       overview: (businessDayId?: string) => call<Overview>('/admin/overview' + query({ businessDayId })),
       ledger: (filters?: Filters) => call<Page<Ledger>>('/admin/reports/ledger' + query(filters)),
       deposit: (amount: string) => call<string>('/admin/config/deposit', 'PUT', { amount }),
-      actual: (id: string, actualAmount: string, reason?: string) =>
-        call<Order>('/admin/consumptions/' + id + '/group-actual-amount', 'PATCH', { actualAmount, reason }),
+      actual: (id: string, actualAmount: string, reason?: string, key?: string) =>
+        call<Order>('/admin/consumptions/' + id + '/group-actual-amount', 'PATCH', { actualAmount, reason }, key),
     },
   }
 }

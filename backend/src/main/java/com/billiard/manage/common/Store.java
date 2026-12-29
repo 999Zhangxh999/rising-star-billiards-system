@@ -49,9 +49,11 @@ public class Store {
         return value;
     }
 
-    public void audit(String actor, String action, String target, Object before, Object after, String reason) {
-        mapper.audit(id(), actor, action, target, before == null ? null : before.toString(),
+    public String audit(String actor, String action, String target, Object before, Object after, String reason) {
+        var auditId = id();
+        mapper.audit(auditId, actor, action, target, before == null ? null : before.toString(),
                 after == null ? null : after.toString(), reason, now());
+        return auditId;
     }
 
     // Single-store write gate. Lock before reading business state, including scheduled transitions.

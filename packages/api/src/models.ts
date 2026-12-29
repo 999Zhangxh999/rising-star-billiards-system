@@ -74,7 +74,44 @@ export interface Overview {
 export type Ledger = Omit<Order, 'plannedEndAt' | 'type' | 'status'> & {
   type: Order['type'] | 'DEPOSIT'
   status: string
+  businessDayId: string
   channel: string
   seconds: number
   needsRevenueCorrection: boolean
+}
+
+export type TableInput = Pick<Table, 'code' | 'type' | 'mapX' | 'mapY'>
+  & Partial<Pick<Table, 'enabled' | 'reservationPaused'>>
+export type Attendance = {
+  businessDayId: string
+  staffId: string
+  clockInAt: Timestamp
+  clockOutAt: Timestamp | null
+}
+export type Breakdown = {
+  key: string
+  orderCount: number
+  faceAmount: Amount
+  actualAmount: Amount
+  seconds: number
+}
+export const channelLabels: Readonly<Record<string, string>> = {
+  REGULAR: '常规消费', MEITUAN: '美团', DOUYIN: '抖音', OTHER: '其他', DEPOSIT: '超时押金',
+}
+export type CorrectionInput = {
+  businessDayId: string
+  targetId: string
+  field: 'actualAmount' | 'faceAmount' | 'depositRevenue'
+  expectedAmount: Amount
+  amount: Amount
+  reason: string
+}
+export type Correction = Pick<CorrectionInput, 'businessDayId' | 'targetId' | 'field'> & {
+  id: string
+  type: Ledger['type']
+  oldAmount: Amount | null
+  newAmount: Amount
+  reason: string | null
+  actor: string
+  occurredAt: Timestamp
 }

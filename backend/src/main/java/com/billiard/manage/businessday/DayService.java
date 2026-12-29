@@ -25,6 +25,11 @@ public class DayService {
         return mapper.current();
     }
 
+    public void requireClosed(String id) {
+        var day = found(mapper.find(id), "BUSINESS_DAY_NOT_FOUND", "营业日不存在");
+        check(day.closedAt() != null, "BUSINESS_DAY_NOT_CLOSED", "仅可登记已日结的错账");
+    }
+
     public List<BusinessDay> history() {
         return mapper.history();
     }
