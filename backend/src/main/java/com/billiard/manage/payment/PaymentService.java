@@ -21,7 +21,8 @@ public class PaymentService {
     }
 
     public void create(String booking, BigDecimal amount) {
-        mapper.create(Store.id(), booking, amount);
+        // 支付单号：PAY + 32 位十六进制（与顾客端原型/工作区 Node 实现一致，长度 35 <= 36）
+        mapper.create("PAY" + Store.id().replace("-", "").toUpperCase(), booking, amount);
     }
 
     public Payment find(String booking) {
@@ -29,7 +30,7 @@ public class PaymentService {
     }
 
     public String bookingId(String paymentNo) {
-        return found(mapper.booking(paymentNo), "BOOKING_NOT_FOUND", "支付单不存在");
+        return found(mapper.booking(paymentNo), "PAYMENT_NOT_FOUND", "支付单不存在");
     }
 
     public void close(String booking) {

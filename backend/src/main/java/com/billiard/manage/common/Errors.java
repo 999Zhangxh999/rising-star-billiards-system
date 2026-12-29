@@ -12,9 +12,9 @@ public class Errors {
     private static final Logger LOG = LoggerFactory.getLogger(Errors.class);
 
     @ExceptionHandler(BusinessError.class)
-    ResponseEntity<Api<Void>> business(BusinessError e) {
+    ResponseEntity<Api<Object>> business(BusinessError e) {
         LOG.info("Request rejected: {}", e.code);
-        return ResponseEntity.status(e.status).body(Api.error(e.code, e.getMessage()));
+        return ResponseEntity.status(e.status).body(Api.failure(e.code, e.getMessage(), e.data));
     }
 
     @ExceptionHandler(DuplicateKeyException.class)
@@ -30,7 +30,7 @@ public class Errors {
         if (e instanceof org.springframework.http.converter.HttpMessageNotReadableException) {
             return ResponseEntity.badRequest().body(Api.error("BAD_REQUEST", "请求格式有误"));
         }
-        LOG.error("Unhandled request error: {}", e.getClass().getName());
+        LOG.error("Unhandled request error: {}", e.getClass().getName(), e);
         return ResponseEntity.internalServerError().body(Api.error("INTERNAL_ERROR", "服务异常，请提供追踪号"));
     }
 }

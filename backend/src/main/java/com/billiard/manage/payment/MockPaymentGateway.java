@@ -20,6 +20,6 @@ class MockPaymentGateway implements PaymentGateway {
     }
 
     public String refund(String refundNo, String paymentNo, BigDecimal amount) {
-        return "SUCCESS";
+        return store.refundMode();
     }
 }

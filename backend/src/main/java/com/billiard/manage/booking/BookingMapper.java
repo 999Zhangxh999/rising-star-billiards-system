@@ -17,6 +17,9 @@ interface BookingMapper {
     @Select("SELECT COUNT(*) FROM booking WHERE active_customer=#{customer}")
     int active(String customer);
 
+    @Select("SELECT id FROM booking WHERE customer_id=#{customer} AND status='ACTIVE'")
+    String activeId(String customer);
+
     @Insert("""
         INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,deposit_amount)
         VALUES(#{id},#{businessDayId},#{tableId},#{customerId},#{name},#{status},#{createdAt},#{payDeadline},#{depositAmount})
@@ -38,4 +41,41 @@ interface BookingMapper {
 
     @Update("UPDATE booking SET deposit_revenue=#{amount} WHERE id=#{id}")
     void revenue(String id, BigDecimal amount);
+
+    @Update("""
+        UPDATE booking SET status='PAY_CONFLICT', conflict_reason=#{reason}
+        WHERE id=#{id} AND status IN ('WAIT_PAY','PAY_CLOSED')
+        """)
+    int payConflict(String id, String reason);
+
+    @Update("""
+        UPDATE booking SET status='ACTIVE', expires_at=#{expiresAt}
+        WHERE id=#{id} AND status IN ('WAIT_PAY','PAY_CLOSED')
+        """)
+    int activate(String id, LocalDateTime expiresAt);
+
+    @Update("UPDATE booking SET status='CANCELLED', cancelled_at=#{at} WHERE id=#{id} AND status='ACTIVE'")
+    int cancel(String id, LocalDateTime at);
+
+    @Update("UPDATE booking SET status='FULFILLED', fulfilled_at=#{at} WHERE id=#{id} AND status='ACTIVE'")
+    int fulfill(String id, LocalDateTime at);
+
+    @Update("""
+        UPDATE booking SET status='FULFILLED_LATE', fulfilled_at=#{at}, deposit_revenue=deposit_amount
+        WHERE id=#{id} AND status='TIMED_OUT'
+        """)
+    int fulfillLate(String id, LocalDateTime at);
+
+    @Update("UPDATE booking SET fulfilled_at=COALESCE(fulfilled_at,#{at}) WHERE id=#{id}")
+    void stampFulfilled(String id, LocalDateTime at);
+
+    @Update("UPDATE booking SET status='PAY_CLOSED' WHERE id=#{id} AND status='WAIT_PAY'")
+    int closePay(String id);
+
+    @Select("""
+        SELECT b.* FROM booking b JOIN customer c ON c.id=b.customer_id
+        WHERE b.status=#{status} AND c.phone IS NOT NULL AND RIGHT(c.phone,4)=#{tail}
+        ORDER BY b.created_at, b.id
+        """)
+    List<Booking> byTail(String status, String tail);
 }
