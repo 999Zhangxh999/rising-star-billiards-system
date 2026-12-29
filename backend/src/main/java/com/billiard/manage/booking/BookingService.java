@@ -169,12 +169,27 @@ public class BookingService {
         var b = current(staff, id);
         check(b.timedOutAt() != null, "NOT_TIMED_OUT", "仅超时单可登记");
         var amount = Money.parse(input);
-        validate(amount.compareTo(b.depositAmount()) <= 0, "AMOUNT_INVALID", "不能超过押金金额");
-        validate(amount.signum() == 0 || payments.find(id).refundStatus() == null, "DEPOSIT_REFUNDED", "已退款请更正为零");
+        validateRevenue(b, amount);
         validate(reason == null || reason.length() <= 200, "REASON_INVALID", "备注最多 200 字");
         mapper.revenue(id, amount);
         store.audit(staff, "DEPOSIT_REVENUE", id, b.depositRevenue(), amount, reason);
         return view(find(id), true);
+    }
+
+    public String correctClosedRevenue(String actor, AmountCorrection input) {
+        var b = find(input.targetId());
+        days.requireClosed(b.businessDayId());
+        check(b.timedOutAt() != null, "NOT_TIMED_OUT", "仅超时单可更正扣留收入");
+        var next = input.checkedAmount(b.businessDayId(), b.depositRevenue());
+        validateRevenue(b, next);
+        mapper.revenue(b.id(), next);
+        return store.audit(actor, "CORRECT_DEPOSIT", b.id(), b.depositRevenue(), next, input.reason().strip());
+    }
+
+    private void validateRevenue(Booking b, BigDecimal amount) {
+        validate(amount.compareTo(b.depositAmount()) <= 0, "AMOUNT_INVALID", "不能超过押金金额");
+        validate(amount.signum() == 0 || payments.find(b.id()).refundStatus() == null,
+                "DEPOSIT_REFUNDED", "已退款请更正为零");
     }
 
     private Booking current(String staff, String id) {

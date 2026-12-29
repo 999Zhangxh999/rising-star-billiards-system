@@ -1,5 +1,7 @@
 # 三端接口速查
 
+老板端请参阅 [S14、S21 与经营报表联调说明](admin-contract.md)，含共享客户端、幂等键、错误码及接入示例。
+
 开发环境看 [Swagger UI](http://127.0.0.1:8080/swagger-ui.html)。以下路径均带前缀 `/api/v1`。共享类型在 [models.ts](../packages/api/src/models.ts)，请求方法在 [index.ts](../packages/api/src/index.ts)。暂未封装的方法可以经 `api.call<T>` 调用，方法中的路径不要重复写前缀。
 
 ## 请求约定
@@ -14,7 +16,7 @@
 
 | 角色 | 方法与路径 | 请求体或结果 |
 | --- | --- | --- |
-| B | `POST /auth/login` | `{"username":"staff01","password":"本地临时密码"}` |
+| B | `POST /auth/login` | `{"username":"staff01","password":"本地员工密码"}` |
 | B | `POST /staff/attendance/clock-in` | `{}`，返回营业日 ID |
 | A | `POST /auth/wx-login` | `{"code":"1234"}`，仅模拟身份 |
 | A | `GET /customer/tables` | `items[]` 的 `id` 是请求用球台 ID，`code` 是展示台号 |
@@ -26,7 +28,7 @@
 | B | `GET /staff/reservations/{id}/phone` | 当班人员主动查看，写审计，不要在前端记录完整号码 |
 | B | `POST /staff/reservations/{id}/open-session` | `{"tableId":"1","type":"REGULAR"}`，返回 `consumptionOrderId` |
 | B | `POST /staff/consumptions/{id}/close` | 常规 `{"actualAmount":"138.50"}`，团购 `{}` |
-| C | `POST /auth/login` | 使用 `admin01` 与老板临时密码 |
+| C | `POST /auth/login` | 使用 `admin01` 与本地老板密码 |
 | C | `GET /admin/overview` | `regularActual + groupActual + depositRevenue = totalActual` |
 
 ## 其他操作
@@ -45,7 +47,8 @@
 | 账目 | `GET /admin/business-days` 获取 ID，向 `/admin/overview`、`/admin/reports/ledger`、`/admin/reports/channels`、`/admin/reports/tables` 传 `businessDayId`。明细还可传 `tableId / channel` |
 | 团购到账 | `PATCH /admin/consumptions/{id}/group-actual-amount`，传 `{"actualAmount":"42.50","reason":"平台到账"}`，允许修改已收班历史 |
 | 押金配置 | `PUT /admin/config/deposit`，传 `{"amount":"25.00"}`，旧预约保留原价 |
-| 球台管理 | `GET /admin/tables`、`POST /admin/tables`、`PATCH /admin/tables/{id}`，字段 `code / type / mapX / mapY / enabled` |
+| 球台管理 | `GET /admin/tables`、`POST /admin/tables`、`PATCH /admin/tables/{id}`，字段 `code / type / mapX / mapY / enabled / reservationPaused`，canReserve 只读 |
+| 日结后更正 | `POST /admin/corrections` 登记更正，`GET /admin/corrections?businessDayId=...` 查审计，金额归原营业日 |
 | 考勤 | `GET /staff/attendance/me`，`GET /admin/attendance?businessDayId=...` |
 
 所有模拟登录、模拟支付和假数据仅用于内测。顾客身份字段 `code` 目前为四位测试数字，不是微信授权码。

@@ -12,9 +12,17 @@ try {
     $env:SPRING_DATASOURCE_URL = 'jdbc:h2:mem:counter;MODE=MySQL;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1'
     $env:SPRING_DATASOURCE_USERNAME = 'sa'
     $env:SPRING_DATASOURCE_PASSWORD = ''
-    $env:STAFF_PASSWORD = [guid]::NewGuid().ToString('N').Substring(0,12)
-    $env:ADMIN_PASSWORD = [guid]::NewGuid().ToString('N').Substring(0,12)
-    Write-Host "Local demo only. Credentials expire when this process stops."
+    if (!(Test-Path -LiteralPath '.env.local')) { & ./scripts/init-dev.ps1 }
+    $credentials = @{}
+    foreach ($line in Get-Content -LiteralPath '.env.local') {
+        if ($line -match '^(STAFF_PASSWORD|ADMIN_PASSWORD)=(.+)$') {
+            $credentials[$Matches[1]] = $Matches[2]
+        }
+    }
+    if ($credentials.Count -ne 2) { throw 'Missing test account passwords in .env.local.' }
+    $env:STAFF_PASSWORD = $credentials['STAFF_PASSWORD']
+    $env:ADMIN_PASSWORD = $credentials['ADMIN_PASSWORD']
+    Write-Host "Local demo. Account passwords remain in .env.local."
     Write-Host "staff01  $env:STAFF_PASSWORD"
     Write-Host "admin01  $env:ADMIN_PASSWORD"
     Write-Host "http://127.0.0.1:$Port/swagger-ui.html"
