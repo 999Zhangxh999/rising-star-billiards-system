@@ -101,6 +101,21 @@ public class OrderService {
         return get(id);
     }
 
+    public String correctClosed(String actor, AmountCorrection input) {
+        var order = get(input.targetId());
+        days.requireClosed(order.businessDayId());
+        check(order.endedAt() != null, "ORDER_NOT_CLOSED", "仅可更正已关台消费单");
+        boolean face = "faceAmount".equals(input.field());
+        validate(face ? order.group() : "actualAmount".equals(input.field()),
+                "FIELD_FORBIDDEN", "常规单只允许更正实收，团购单可更正表面金额或已确认实收");
+        var before = face ? order.faceAmount() : order.actualAmount();
+        var next = input.checkedAmount(order.businessDayId(), before);
+        if (face) mapper.face(order.id(), next);
+        else mapper.actual(order.id(), next);
+        return store.audit(actor, face ? "CORRECT_FACE" : "CORRECT_ACTUAL",
+                order.id(), before, next, input.reason().strip());
+    }
+
     public Consumption groupActual(String actor, String id, String input, String reason) {
         var order = get(id);
         validate(order.group(), "FIELD_FORBIDDEN", "仅限团购实收");

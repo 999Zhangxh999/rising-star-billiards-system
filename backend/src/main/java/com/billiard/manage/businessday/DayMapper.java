@@ -9,6 +9,9 @@ interface DayMapper {
     @Select("SELECT * FROM business_day WHERE closed_at IS NULL")
     BusinessDay current();
 
+    @Select("SELECT * FROM business_day WHERE id=#{id}")
+    BusinessDay find(String id);
+
     @Select("SELECT * FROM business_day ORDER BY opened_at DESC")
     List<BusinessDay> history();
 

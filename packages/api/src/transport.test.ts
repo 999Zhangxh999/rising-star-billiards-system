@@ -42,3 +42,51 @@ describe('shared transport', () => {
     expect(requests[0].headers['Idempotency-Key']).toMatch(/^[a-f0-9-]{36}$/)
   })
 })
+
+describe('admin contracts', () => {
+  it('reads business days, reports, attendance and audit without a write key', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    await api.admin.days({ page: 2, size: 10 })
+    await api.admin.breakdown('channels', 'd 1')
+    await api.admin.breakdown('tables')
+    await api.admin.attendance('d1')
+    await api.admin.corrections({ businessDayId: 'd1', targetId: 'a' })
+    expect(requests.map(r => r.path)).toEqual([
+      '/api/v1/admin/business-days?page=2&size=10',
+      '/api/v1/admin/reports/channels?businessDayId=d%201',
+      '/api/v1/admin/reports/tables',
+      '/api/v1/admin/attendance?businessDayId=d1',
+      '/api/v1/admin/corrections?businessDayId=d1&targetId=a',
+    ])
+    for (const r of requests) {
+      expect(r.method).toBe('GET')
+      expect(r.headers['Idempotency-Key']).toBeUndefined()
+    }
+  })
+
+  it('sends only the requested switch and preserves explicit retry keys', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    const table = { code: '12', type: '金腿', mapX: 10, mapY: 15 }
+    const correction = {
+      businessDayId: 'd', targetId: 'o', field: 'actualAmount' as const,
+      expectedAmount: '90.00', amount: '80.00', reason: '核对小票',
+    }
+    const key = '55aa7733-0000-4000-8000-111111111111'
+    await api.admin.createTable(table)
+    await api.admin.setTableEnabled('t', false)
+    await api.admin.setReservationPaused('t', true)
+    await api.admin.actual('o', '0.00', '确认到账', key)
+    await api.admin.correct(correction)
+    await api.admin.correct(correction, requests[4].headers['Idempotency-Key'])
+    expect(requests.slice(0, 5).map(r => [r.method, r.path, r.body])).toEqual([
+      ['POST', '/api/v1/admin/tables', table],
+      ['PATCH', '/api/v1/admin/tables/t', { enabled: false }],
+      ['PATCH', '/api/v1/admin/tables/t', { reservationPaused: true }],
+      ['PATCH', '/api/v1/admin/consumptions/o/group-actual-amount', { actualAmount: '0.00', reason: '确认到账' }],
+      ['POST', '/api/v1/admin/corrections', correction],
+    ])
+    expect(requests[3].headers['Idempotency-Key']).toBe(key)
+    expect(requests[5].headers['Idempotency-Key']).toBe(requests[4].headers['Idempotency-Key'])
+    expect(new Set(requests.map(r => r.headers['Idempotency-Key'])).size).toBe(5)
+  })
+})

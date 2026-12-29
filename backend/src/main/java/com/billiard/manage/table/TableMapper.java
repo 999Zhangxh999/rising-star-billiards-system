@@ -25,9 +25,15 @@ interface TableMapper {
     @Update("UPDATE billiard_table SET reservation_paused=#{paused} WHERE id=#{id}")
     int pause(String id, boolean paused);
 
-    @Insert("INSERT INTO billiard_table(id,code,type,map_x,map_y,enabled) VALUES(#{id},#{code},#{type},#{mapX},#{mapY},#{enabled})")
+    @Insert("""
+        INSERT INTO billiard_table(id,code,type,map_x,map_y,enabled,reservation_paused)
+        VALUES(#{id},#{code},#{type},#{mapX},#{mapY},#{enabled},#{reservationPaused})
+        """)
     void insert(TableService.Row row);
 
-    @Update("UPDATE billiard_table SET code=#{code},type=#{type},map_x=#{mapX},map_y=#{mapY},enabled=#{enabled} WHERE id=#{id}")
+    @Update("""
+        UPDATE billiard_table SET code=#{code},type=#{type},map_x=#{mapX},map_y=#{mapY},
+            enabled=#{enabled},reservation_paused=#{reservationPaused} WHERE id=#{id}
+        """)
     void edit(TableService.Row row);
 }

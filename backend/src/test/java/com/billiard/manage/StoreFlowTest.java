@@ -76,7 +76,12 @@ class StoreFlowTest {
             db.update("DELETE FROM " + table);
         }
         db.update("UPDATE store_config SET deposit_amount=20");
-        db.update("UPDATE billiard_table SET reservation_paused=FALSE");
+        db.update("DELETE FROM billiard_table WHERE code='TEST-12'");
+        db.update("UPDATE billiard_table SET reservation_paused=FALSE,enabled=TRUE");
+        prepareTokens();
+    }
+
+    private void prepareTokens() throws Exception {
         staff = post("", "/auth/login", Map.of("username","staff01","password",staffPassword)).get("accessToken").asText();
         boss = post("", "/auth/login", Map.of("username","admin01","password",adminPassword)).get("accessToken").asText();
         first = post("", "/auth/wx-login", Map.of("code","1234")).get("accessToken").asText();
@@ -283,5 +288,131 @@ class StoreFlowTest {
         assertThat(late.get("status").asText()).isEqualTo("PAY_CONFLICT");
         assertThat(late.get("refundStatus").asText()).isEqualTo("SUCCESS");
         post(staff,CLOSE_DAY,CONFIRM);
+    }
+
+    @Test
+    void adminControlsAvailabilityIndependentlyOfOnlineReservations() throws Exception {
+        String path = "/admin/tables/1";
+        var pause = Map.of("reservationPaused", true);
+        var disable = Map.of("enabled", false);
+        call(staff, "PATCH", path, pause, 403);
+        call(boss, "POST", "/staff/tables/1/pause", Map.of(), 403);
+        call(boss, "PATCH", path, Map.of("canReserve", true), 400);
+        var table = post(boss, "/admin/tables", Map.of("code","TEST-12","type","金腿",
+                "mapX",10,"mapY",20,"reservationPaused",true));
+        assertThat(table.get("reservationPaused").asBoolean()).isTrue();
+        assertThat(table.get("status").asText()).isEqualTo("FREE");
+        call(boss, "PATCH", path, pause, 200);
+        assertThat(call(boss,"PATCH",path,disable,200).get("status").asText()).isEqualTo("DISABLED");
+        post(staff,CLOCK_IN,Map.of());
+        call(staff,"POST",ORDER+"regular",Map.of("tableId","1"),409);
+        var enabled = call(boss,"PATCH",path,Map.of("enabled",true),200);
+        assertThat(enabled.get("reservationPaused").asBoolean()).isTrue();
+        assertThat(enabled.get("canReserve").asBoolean()).isFalse();
+        assertThat(call(first,"POST",RESERVE,Map.of("tableId","1"),409).asText()).isEqualTo("TABLE_RESERVATION_PAUSED");
+        var regular = post(staff,ORDER+"regular",Map.of("tableId","1"));
+        assertThat(call(boss,"PATCH",path,disable,409).asText()).isEqualTo("TABLE_NOT_AVAILABLE");
+        post(staff,ORDER+regular.get("id").asText()+"/close",Map.of("actualAmount","8"));
+        var group = post(staff,ORDER+"group",Map.of("tableId","1","packageId","mt3","faceAmount","88","oldSystemOpened",true));
+        call(boss,"PATCH",path,disable,409);
+        post(staff,ORDER+group.get("id").asText()+"/close",Map.of());
+        assertThat(call(boss,"PATCH",path,Map.of("reservationPaused",false),200).get("canReserve").asBoolean()).isTrue();
+        var waiting = reserve(second,"1");
+        var active = pay(first,reserve(first,"1"));
+        call(boss,"PATCH",path,Map.of("enabled",false,"reservationPaused",true),409);
+        assertThat(get(boss,"/admin/tables").get("items").get(0).get("reservationPaused").asBoolean()).isFalse();
+        assertThat(call(boss,"PATCH",path,pause,200).get("status").asText()).isEqualTo("RESERVED");
+        var arrival = post(staff,QUEUE+active.get("bookingId").asText()+"/open-session",Map.of("tableId","1","type","REGULAR"));
+        post(staff,ORDER+arrival.get("consumptionOrderId").asText()+"/close",Map.of("actualAmount","10"));
+        assertThat(pay(second,waiting).get("status").asText()).isEqualTo("PAY_CONFLICT");
+    }
+
+    @Test
+    void closedCorrectionsChangeOriginalDayOnlyAndReplayOnce() throws Exception {
+        String day = post(staff,CLOCK_IN,Map.of()).get("id").asText();
+        String id = post(staff,ORDER+"regular",Map.of("tableId","1")).get("id").asText();
+        post(staff,ORDER+id+"/close",Map.of("actualAmount","90"));
+        String path = "/admin/corrections";
+        String filter = "?businessDayId="+day;
+        var input = Map.of("businessDayId",day,"targetId",id,"field","actualAmount",
+                "expectedAmount","90.00","amount","85.50","reason","核对收款单");
+        call(staff,"POST",path,input,403);
+        call(first,"GET",path+filter,Map.of(),403);
+        assertThat(call(boss,"POST",path,input,409).asText()).isEqualTo("BUSINESS_DAY_NOT_CLOSED");
+        post(staff,CLOSE_DAY,CONFIRM);
+        clock.advance(1440);
+        prepareTokens();
+        String today = post(staff,CLOCK_IN,Map.of()).get("id").asText();
+        var invalid = new HashMap<>(input);
+        invalid.put("field","faceAmount");
+        call(boss,"POST",path,invalid,422);
+        invalid = new HashMap<>(input);
+        invalid.put("reason"," ");
+        call(boss,"POST",path,invalid,422);
+        invalid = new HashMap<>(input);
+        invalid.put("businessDayId",today);
+        call(boss,"POST",path,invalid,409);
+        String key = Store.id();
+        var change = call(boss,"POST",path,input,200,key);
+        assertThat(call(boss,"POST",path,input,200,key)).isEqualTo(change);
+        assertThat(call(boss,"POST",path,input,409).asText()).isEqualTo("VERSION_CONFLICT");
+        assertThat(change.get("actor").asText()).isEqualTo("admin01");
+        assertThat(change.get("occurredAt").asText()).startsWith("2026-12-29");
+        assertThat(change.get("oldAmount").asText()).isEqualTo("90.00");
+        assertThat(change.get("newAmount").asText()).isEqualTo("85.50");
+        assertThat(change.get("reason").asText()).isEqualTo("核对收款单");
+        var history = get(boss,path+filter+"&targetId="+id);
+        assertThat(history.get("total").asInt()).isOne();
+        assertThat(history.get("items").get(0)).isEqualTo(change);
+        assertThat(get(boss,path+"?businessDayId="+today).get("total").asInt()).isZero();
+        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("0.00");
+        assertThat(get(boss,"/admin/overview"+filter).get("totalActual").asText()).isEqualTo("85.50");
+        assertThat(get(boss,"/admin/reports/ledger"+filter).get("items").get(0).get("actualAmount").asText()).isEqualTo("85.50");
+        assertThat(get(boss,"/admin/reports/tables"+filter).get(0).get("actualAmount").asText()).isEqualTo("85.50");
+        assertThat(get(boss,"/admin/attendance"+filter).get(0).get("clockOutAt").isNull()).isFalse();
+        assertThat(get(boss,"/admin/business-days").get("items").get(1).get("status").asText()).isEqualTo("CLOSED");
+    }
+
+    @Test
+    void groupAndDepositAdjustmentsKeepChannelsAndAuditSeparate() throws Exception {
+        String day = post(staff,CLOCK_IN,Map.of()).get("id").asText();
+        String booking = pay(first,reserve(first,"1")).get("bookingId").asText();
+        String group = post(staff,ORDER+"group",Map.of("tableId","2","packageId","dy2",
+                "faceAmount","58","oldSystemOpened",true)).get("id").asText();
+        clock.advance(31);
+        tick();
+        post(staff,QUEUE+booking+"/deposit-revenue",Map.of("amount","20"));
+        var arrival = post(staff,QUEUE+booking+"/open-session",Map.of("tableId","1","type","REGULAR"));
+        post(staff,QUEUE+booking+"/refund-deposit",Map.of());
+        post(staff,ORDER+arrival.get("consumptionOrderId").asText()+"/close",Map.of("actualAmount","30"));
+        post(staff,ORDER+group+"/close",Map.of());
+        post(staff,CLOSE_DAY,CONFIRM);
+        String path = "/admin/corrections";
+        var deposit = new HashMap<>(Map.of("businessDayId",day,"targetId",booking,"field","depositRevenue",
+                "expectedAmount","20","amount","21","reason","通融退款"));
+        call(boss,"POST",path,deposit,422);
+        deposit.put("amount","10");
+        assertThat(call(boss,"POST",path,deposit,422).asText()).isEqualTo("DEPOSIT_REFUNDED");
+        deposit.put("amount","0");
+        assertThat(post(boss,path,deposit).get("type").asText()).isEqualTo("DEPOSIT");
+        assertThat(get(boss,"/admin/overview").get("pendingCorrections").asInt()).isZero();
+        post(boss,path,Map.of("businessDayId",day,"targetId",group,"field","faceAmount",
+                "expectedAmount","58","amount","60","reason","价格录错"));
+        var actual = Map.of("businessDayId",day,"targetId",group,"field","actualAmount",
+                "expectedAmount","0","amount","42","reason","补差价");
+        call(boss,"POST",path,actual,422);
+        call(boss,"PATCH","/admin/consumptions/"+group+"/group-actual-amount",Map.of("actualAmount","0"),200);
+        post(boss,path,actual);
+        var channels = get(boss,"/admin/reports/channels");
+        assertThat(channels.get(0).get("key").asText()).isEqualTo("DEPOSIT");
+        assertThat(channels.get(0).get("actualAmount").asText()).isEqualTo("0.00");
+        assertThat(channels.get(1).get("key").asText()).isEqualTo("DOUYIN");
+        assertThat(channels.get(1).get("faceAmount").asText()).isEqualTo("60.00");
+        assertThat(channels.get(1).get("actualAmount").asText()).isEqualTo("42.00");
+        assertThat(channels.get(2).get("key").asText()).isEqualTo("REGULAR");
+        assertThat(get(boss,"/admin/reports/tables").get(0).get("orderCount").asInt()).isOne();
+        assertThat(get(boss,path+"?businessDayId="+day+"&size=1").get("total").asInt()).isEqualTo(4);
+        assertThat(get(boss,path+"?businessDayId="+day+"&targetId="+group).get("total").asInt()).isEqualTo(3);
+        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("72.00");
     }
 }
