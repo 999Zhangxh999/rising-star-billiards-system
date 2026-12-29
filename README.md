@@ -4,6 +4,8 @@
 
 ## 四人从哪里开始
 
+新成员先读 [ABC 分工与开发指南](ABC开发指南.md)，包含目录图、VS Code 配置、运行方式、GitHub 协作和 AI 开发示例。
+
 | 负责人 | 开发目录 | 已有入口 |
 | --- | --- | --- |
 | A · 顾客小程序 | [pkg-customer](apps/billiard-miniapp/src/pkg-customer/README.md) | 选台、姓名、模拟押金、取消、预约状态 |
@@ -61,6 +63,6 @@ docker compose --env-file .env.local -f infra/compose.yaml ps
 ./scripts/verify.ps1
 ```
 
-对应的独立命令为 `mvn -f backend/pom.xml verify`、`pnpm typecheck`、`pnpm test`、`pnpm build:web`、`pnpm build:weapp`。GitHub Actions 模板在 [check.yml](.github/workflows/check.yml)。当前仓库没有绑定远程地址。
+对应的独立命令为 `mvn -f backend/pom.xml verify`、`pnpm typecheck`、`pnpm test`、`pnpm build:web`、`pnpm build:weapp`。GitHub Actions 模板在 [check.yml](.github/workflows/check.yml)。团队从 [GitHub develop 分支](https://github.com/999Zhangxh999/rising-star-billiards-system/tree/develop) 拉取工程，功能分支通过 PR 合回 develop。
 
 首版未接入真实微信登录、支付或退款，未接入美团、抖音验券或普通消费自动收款。开发账号和模拟支付路由受环境限制。上线前请先查看[未完成事项](docs/progress.md)。

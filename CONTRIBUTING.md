@@ -17,17 +17,18 @@
 
 ## 合并流程
 
-从当前主分支创建短分支。以下以 A 为例，远程仓库建立后按团队地址同步主分支。
+从 `develop` 创建短分支，PR 的目标分支选 `develop`。完整流程见 [ABC 开发指南](ABC开发指南.md)。以下以 A 为例。
 
 ```bash
-git switch main
+git switch develop
+git pull --ff-only origin develop
 git switch -c feat/customer-booking
 git add apps/billiard-miniapp/src/pkg-customer
 git diff --cached --check
 git diff --cached --stat
 ```
 
-每个 PR 只覆盖一个业务场景。附本端检查结果、界面变化、接口依赖和待验证项，至少一人复核。合并前跑根目录验证脚本。公共改动由发起人先合入，业务分支再同步。不要在代码中写死客户手机号、生产地址或密码。
+每个 PR 只覆盖一个业务场景。附本端检查结果、界面变化、接口依赖和待验证项，至少一人复核。合并前跑根目录验证脚本。公共改动由发起人先合入，业务分支再同步 develop。不要在代码中写死客户手机号、生产地址或密码。
 
 ## 本端最小检查
 
