@@ -24,7 +24,7 @@ public class TableService {
             };
         }
     }
-    public record Edit(String code, String type, Double mapX, Double mapY, Boolean enabled) {}
+    public record Edit(String code, String type, Double mapX, Double mapY, Boolean enabled, Boolean reservationPaused) {}
     public record View(String id, String code, String type, double mapX, double mapY, boolean enabled,
                        boolean reservationPaused, String status, boolean canReserve, String refId) {}
     private final TableMapper mapper;
@@ -40,9 +40,12 @@ public class TableService {
     }
 
     public List<View> list(boolean windowOpen, boolean customer) {
-        return mapper.all().stream().map(t -> new View(t.id, t.code, t.type, t.mapX, t.mapY, t.enabled,
-                t.reservationPaused, t.status(), windowOpen && t.free() && !t.reservationPaused,
-                customer ? null : t.refId)).toList();
+        return mapper.all().stream().map(t -> view(t, windowOpen, customer)).toList();
+    }
+
+    public View view(Row t, boolean windowOpen, boolean customer) {
+        return new View(t.id, t.code, t.type, t.mapX, t.mapY, t.enabled, t.reservationPaused,
+                t.status(), windowOpen && t.free() && !t.reservationPaused, customer ? null : t.refId);
     }
 
     public void requireEmpty() {
@@ -64,14 +67,21 @@ public class TableService {
         var row = new Row(old.id, input.code == null ? old.code : input.code.trim(),
                 input.type == null ? old.type : input.type.trim(), input.mapX == null ? old.mapX : input.mapX,
                 input.mapY == null ? old.mapY : input.mapY, input.enabled == null ? old.enabled : input.enabled,
-                old.reservationPaused, old.kind, old.refId);
+                input.reservationPaused == null ? old.reservationPaused : input.reservationPaused, old.kind, old.refId);
         validate(!row.code.isEmpty() && row.code.length() <= 16 && !row.type.isEmpty() && row.type.length() <= 32
                 && row.mapX >= 0 && row.mapX <= 100 && row.mapY >= 0 && row.mapY <= 100,
                 "TABLE_INVALID", "请检查球台编号、类型和百分比坐标");
         check(row.enabled || row.kind == null, "TABLE_NOT_AVAILABLE", "占用中不能停用");
         if (id == null) mapper.insert(row);
         else mapper.edit(row);
-        store.audit(actor, "TABLE_EDIT", row.id, old.code, row.code, null);
+        if (id == null || !old.code.equals(row.code) || !old.type.equals(row.type)
+                || old.mapX != row.mapX || old.mapY != row.mapY) {
+            store.audit(actor, "TABLE_EDIT", row.id, id == null ? null : old.code, row.code, null);
+        }
+        if (old.enabled != row.enabled) store.audit(actor, "TABLE_ENABLED", row.id, old.enabled, row.enabled, null);
+        if (old.reservationPaused != row.reservationPaused) {
+            store.audit(actor, "PAUSE", row.id, old.reservationPaused, row.reservationPaused, null);
+        }
         return get(row.id);
     }
 

@@ -175,13 +175,13 @@ pnpm install --frozen-lockfile
 ./scripts/start-sandbox.ps1
 ```
 
-看到 `Started SandboxApplication` 后打开 [健康检查](http://127.0.0.1:8080/actuator/health)，应返回 `UP`。[Swagger UI](http://127.0.0.1:8080/swagger-ui.html) 可查看接口。保持终端运行。沙盒重启后数据和密码全部重置。
+看到 `Started SandboxApplication` 后打开 [健康检查](http://127.0.0.1:8080/actuator/health)，应返回 `UP`。[Swagger UI](http://127.0.0.1:8080/swagger-ui.html) 可查看接口。保持终端运行。沙盒重启后演示数据清空，密码取自本机 .env.local 并保持不变。
 
 | 角色 | 登录方式 |
 | --- | --- |
 | A | 小程序输入任意四位模拟账号，例如 `1234`。换为 `5678` 可模拟另一名顾客 |
-| B | 网页登录 `staff01`，密码看本次启动终端 |
-| C | 小程序登录 `admin01`，密码看本次启动终端 |
+| B | 网页登录 `staff01`，密码取自本机 .env.local（沙盒启动时显示） |
+| C | 小程序登录 `admin01`，密码取自本机 .env.local（沙盒启动时显示） |
 
 ### 4.3 终端二，启动吧台并开班
 
