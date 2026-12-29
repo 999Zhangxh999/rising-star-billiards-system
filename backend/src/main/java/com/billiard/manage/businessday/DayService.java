@@ -1,0 +1,69 @@
+package com.billiard.manage.businessday;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import com.billiard.manage.common.Store;
+import com.billiard.manage.table.TableService;
+import org.springframework.stereotype.Service;
+import static com.billiard.manage.common.BusinessError.*;
+
+@Service
+public class DayService {
+    public record Attendance(String businessDayId, String staffId, LocalDateTime clockInAt, LocalDateTime clockOutAt) {}
+    public record Confirm(boolean allTablesCleared, boolean noTablesInUse, boolean lightsOff) {}
+    private final DayMapper mapper;
+    private final Store store;
+    private final TableService tables;
+
+    public DayService(DayMapper mapper, Store store, TableService tables) {
+        this.mapper = mapper;
+        this.store = store;
+        this.tables = tables;
+    }
+
+    public BusinessDay current() {
+        return mapper.current();
+    }
+
+    public List<BusinessDay> history() {
+        return mapper.history();
+    }
+
+    public boolean onDuty(String actor) {
+        return mapper.onDuty(actor) > 0;
+    }
+
+    public List<Attendance> attendance(String actor, String day) {
+        return mapper.attendance().stream().filter(a -> actor == null || actor.equals(a.staffId()))
+                .filter(a -> day == null || day.equals(a.businessDayId())).toList();
+    }
+
+    public BusinessDay requireDuty(String actor) {
+        check(onDuty(actor), "BUSINESS_DAY_CLOSED", "请先上班打卡，已收班账目不可修改");
+        return current();
+    }
+
+    public BusinessDay clockIn(String actor) {
+        check(!onDuty(actor), "ALREADY_CLOCKED_IN", "已打卡");
+        var now = store.now();
+        var day = current();
+        if (day == null) {
+            day = new BusinessDay(Store.id(), now.toLocalDate(), actor, now, null);
+            mapper.open(day);
+        }
+        mapper.clockIn(day.id(), actor, now);
+        return day;
+    }
+
+    public BusinessDay close(String actor, Confirm confirm) {
+        var day = requireDuty(actor);
+        validate(confirm.allTablesCleared() && confirm.noTablesInUse() && confirm.lightsOff(),
+                "CONFIRMATION_REQUIRED", "请确认已清台、无使用中球台、台灯全关");
+        tables.requireEmpty();
+        var now = store.now();
+        check(mapper.close(day.id(), now) == 1, "BUSINESS_DAY_CLOSED", "已收班");
+        mapper.clockOut(day.id(), now);
+        store.audit(actor, "CLOSE_DAY", day.id(), null, "CLOSED", "已清台、无使用中球台、台灯全关");
+        return new BusinessDay(day.id(), day.businessDate(), day.openedBy(), day.openedAt(), now);
+    }
+}

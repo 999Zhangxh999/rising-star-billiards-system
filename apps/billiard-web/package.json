@@ -1,0 +1,25 @@
+{
+  "name": "@star/web",
+  "private": true,
+  "version": "0.1.0",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "@star/api": "workspace:*",
+    "antd": "^5.27.0",
+    "axios": "^1.12.0",
+    "@tanstack/react-query": "^5.85.0",
+    "react-router-dom": "^6.30.1",
+    "zustand": "^5.0.8",
+    "dayjs": "^1.11.13"
+  },
+  "devDependencies": {
+    "vite": "^6.4.0",
+    "@vitejs/plugin-react": "^4.7.0"
+  }
+}

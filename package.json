@@ -1,0 +1,21 @@
+{
+  "name": "rising-star",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@10.30.1",
+  "scripts": {
+    "dev:web": "pnpm --filter @star/web dev",
+    "dev:weapp": "pnpm --filter @star/mini dev:weapp",
+    "build:web": "pnpm --filter @star/web build",
+    "build:weapp": "pnpm --filter @star/mini build:weapp",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "5.8.3",
+    "@types/node": "^22.15.0",
+    "@types/react": "^18.3.0",
+    "@types/react-dom": "^18.3.0",
+    "vitest": "^3.2.4"
+  }
+}

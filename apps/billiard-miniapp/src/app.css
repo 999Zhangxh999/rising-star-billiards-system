@@ -1,0 +1,11 @@
+page { background: #f3f5f2; color: #18342e; font-size: 28px; }
+.screen { padding: 42px 32px 80px; }
+.title { font-size: 48px; font-weight: 700; margin: 24px 0; }
+.note { color: #5b7369; font-size: 25px; line-height: 1.7; }
+.surface { background: white; padding: 28px; border-radius: 24px; margin: 22px 0; }
+.row { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin: 18px 0; }
+input { background: #f3f5f2; height: 76px; padding: 0 20px; margin: 20px 0; border-radius: 12px; }
+button { background: #12634e; color: white; border-radius: 14px; font-size: 29px; margin-top: 22px; }
+button.secondary { color: #12634e; background: #e1f1ea; }
+.amount { font-size: 60px; font-weight: 700; color: #12634e; }
+.alert { color: #914515; background: #fff0d7; padding: 16px 22px; border-radius: 14px; font-size: 25px; }

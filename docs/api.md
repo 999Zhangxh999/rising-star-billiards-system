@@ -1,0 +1,51 @@
+# 三端接口速查
+
+开发环境看 [Swagger UI](http://127.0.0.1:8080/swagger-ui.html)。以下路径均带前缀 `/api/v1`。共享类型在 [models.ts](../packages/api/src/models.ts)，请求方法在 [index.ts](../packages/api/src/index.ts)。暂未封装的方法可以经 `api.call<T>` 调用，方法中的路径不要重复写前缀。
+
+## 请求约定
+
+- 登录后发送 `Authorization: Bearer <accessToken>`。业务写入传 UUID 格式的 `Idempotency-Key`。同一次操作重试复用标识。相同标识换路径或请求体返回 409。只有登录、刷新、退出和短期票据不走业务回执。
+- 响应包含 `code`、`message`、`data` 和 `traceId`。除 `OK` 外抛出 `ApiError`。409 时刷新台态，422 时修正输入，403 表示越权。支付成功请求返回 `OK` 仍需根据 `data.status` 判断是否取得球台。
+- 业务 ID、金额均传字符串，时间带东八区偏移。分页查询 `page=1&size=20`，最大 100，结果包含 `items / total / page / size`。
+- Web 刷新凭据为 HttpOnly cookie，小程序刷新凭据放在返回体。访问令牌 30 分钟，刷新 7 天，一次刷新后旧令牌失效。
+- WebSocket 先请求 `POST /auth/ws-ticket`，60 秒内连接 `/ws/staff?ticket=...`。收到 `RESERVATION_CREATED` 后重新查队列。掉线时仍可轮询。
+
+## 最短联调顺序
+
+| 角色 | 方法与路径 | 请求体或结果 |
+| --- | --- | --- |
+| B | `POST /auth/login` | `{"username":"staff01","password":"本地临时密码"}` |
+| B | `POST /staff/attendance/clock-in` | `{}`，返回营业日 ID |
+| A | `POST /auth/wx-login` | `{"code":"1234"}`，仅模拟身份 |
+| A | `GET /customer/tables` | `items[]` 的 `id` 是请求用球台 ID，`code` 是展示台号 |
+| A | `POST /customer/reservations` | `{"tableId":"1","name":"小林"}`，保存 `bookingId` 和 `paymentNo` |
+| A | `POST /dev/payments/{paymentNo}/simulate-success` | `{}`，检查 `ACTIVE` 或 `PAY_CONFLICT` |
+| A | `GET /customer/reservations/{id}` | 本人可看尾号与退款状态 |
+| A | `POST /customer/reservations/{id}/cancel` | 可选，仅有效期内 |
+| B | `GET /staff/reservations` | 按 `businessDayId`、`status` 查询，默认当前营业日 |
+| B | `GET /staff/reservations/{id}/phone` | 当班人员主动查看，写审计，不要在前端记录完整号码 |
+| B | `POST /staff/reservations/{id}/open-session` | `{"tableId":"1","type":"REGULAR"}`，返回 `consumptionOrderId` |
+| B | `POST /staff/consumptions/{id}/close` | 常规 `{"actualAmount":"138.50"}`，团购 `{}` |
+| C | `POST /auth/login` | 使用 `admin01` 与老板临时密码 |
+| C | `GET /admin/overview` | `regularActual + groupActual + depositRevenue = totalActual` |
+
+## 其他操作
+
+| 用例 | 接口与字段 |
+| --- | --- |
+| 查看当前班次 | `GET /staff/business-days/current`，返回 `day / onDuty / serverTime` |
+| 常规现场开台 | `POST /staff/consumptions/regular`，只传 `{"tableId":"1"}` |
+| 团购现场开台 | `GET /staff/group-packages` 取预置套餐。`POST /staff/consumptions/group` 传 `{"tableId":"2","packageId":"dy2","faceAmount":"58.00","oldSystemOpened":true}` |
+| 预约转团购 | 走预约 `open-session`，在团购请求体上增加 `"type":"GROUP"` |
+| 迟到通融 | 原营业日先 `open-session`，需退押金时另调 `POST /staff/reservations/{id}/refund-deposit` |
+| 超时押金实收 | `POST /staff/reservations/{id}/deposit-revenue`，传 `{"amount":"20.00","reason":"确认扣留"}`，退款后手动更正为 0 |
+| 关台前后 | `GET /staff/consumptions` 查询；`PATCH /staff/consumptions/{id}/amount` 传 `field / amount / reason`，仅限本营业日允许的字段 |
+| 收班 | `POST /staff/business-days/close-and-clock-out` 传 `allTablesCleared / noTablesInUse / lightsOff` 三个布尔值，均须为 true |
+| 暂停与恢复 | `POST /staff/tables/{id}/pause` 或 `resume` |
+| 账目 | `GET /admin/business-days` 获取 ID，向 `/admin/overview`、`/admin/reports/ledger`、`/admin/reports/channels`、`/admin/reports/tables` 传 `businessDayId`。明细还可传 `tableId / channel` |
+| 团购到账 | `PATCH /admin/consumptions/{id}/group-actual-amount`，传 `{"actualAmount":"42.50","reason":"平台到账"}`，允许修改已收班历史 |
+| 押金配置 | `PUT /admin/config/deposit`，传 `{"amount":"25.00"}`，旧预约保留原价 |
+| 球台管理 | `GET /admin/tables`、`POST /admin/tables`、`PATCH /admin/tables/{id}`，字段 `code / type / mapX / mapY / enabled` |
+| 考勤 | `GET /staff/attendance/me`，`GET /admin/attendance?businessDayId=...` |
+
+所有模拟登录、模拟支付和假数据仅用于内测。顾客身份字段 `code` 目前为四位测试数字，不是微信授权码。
