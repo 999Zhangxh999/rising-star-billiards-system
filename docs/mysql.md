@@ -84,7 +84,9 @@ flyway_schema_history 额外记录迁移版本与校验结果。Redis 只负责�
 - 单店写操作在事务内锁定配置行，再校验状态和唯一约束。待付款不占台。确认押金后保留 30 分钟，最晚到当日午夜。正常到店或有效取消退押金。超时释放，同营业日通融开台后可再单独退款。
 - 常规在新系统直接开台，关台必须输入实际到账，允许 0 元。团购按套餐时长倒计时。表面金额与实际到账分列，老板可更正任意历史营业日的团购到账并留痕。
 - 金额均为人民币元，数据库 DECIMAL(8,2)，Java BigDecimal，接口字符串。NULL 表示待确认。跨零点按 business_day_id 归属，不能根据关台自然日拆分收入。
-- 实际营收等于常规实收、已确认团购实收和人工登记的扣留押金之和。迟到退款后若已录入扣款，营业员须在收班前手工更正。
+- 实际营收等于常规实收、已确认团购实收和人工登记的扣留押金之和。迟到退款后若已录入扣款，营业员应在收班前手工更正，若已收班由老板更正为零。
+- S14 使用 billiard_table.enabled 与 reservation_paused 两个独立字段。table_occupancy 有记录时不允许停用，启用不清除暂停设置。
+- S21 在同一事务核对已关闭营业日和原金额，更新 consumption_order 或 booking.deposit_revenue 并追加 audit_log。动作 CORRECT_ACTUAL、CORRECT_FACE、CORRECT_DEPOSIT 分别记录实收、表面金额和超时押金收入更正。团购实收原接口使用 GROUP_ACTUAL。统计归原单的 business_day_id，occurred_at 仅表示实际操作时间。复用现有表，无需新建库或重置数据。
 
 ### 按营业日核账
 
