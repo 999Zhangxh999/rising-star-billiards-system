@@ -15,12 +15,11 @@ scripts\start-mysql.cmd
 
 ### 同时保留沙盒
 
-18080 健康检查返回 UP 时，直接在新 CMD 终端执行下面三行，打开 [独立吧台](http://127.0.0.1:5174)。下次后端进程已结束时，先按上节启动 18080。
+18080 健康检查返回 UP 时，双击项目中的 `scripts\start-web-mysql.cmd`，或在新 CMD 终端执行下面两行，打开 [独立吧台](http://127.0.0.1:5174)。下次后端进程已结束时，先按上节启动 18080。
 
 ~~~cmd
 cd /d "D:\桌面\台球厅\系统\rising-star-billiards-system"
-set "API_ORIGIN=http://127.0.0.1:18080"
-pnpm --filter @star/web exec vite --host 127.0.0.1 --port 5174 --strictPort
+scripts\start-web-mysql.cmd
 ~~~
 
 微信小程序同样在项目根目录执行 `set "API_ORIGIN=http://127.0.0.1:18080"` 后再执行 `pnpm dev:weapp`。PowerShell 对应写法为 `$env:API_ORIGIN='http://127.0.0.1:18080'`。默认 8080 启动时，直接在新终端运行 `pnpm dev:web` 和 `pnpm dev:weapp`。切换后端后请重新登录。
