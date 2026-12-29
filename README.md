@@ -1,4 +1,6 @@
-# 明月台球 · Rising Star
+# 明日之星台球厅系统 · Rising Star
+
+仓库名为 `rising-star-billiards-system`，当前演示界面沿用原型名称「明月台球」。
 
 单店台球厅经营系统第一版开发骨架。三端共用一套 REST 接口。吧台用 React Web，顾客与老板使用同一个 Taro 微信小程序的两个独立分包。当前仅供内部联调，所有押金均为模拟交易。
 
