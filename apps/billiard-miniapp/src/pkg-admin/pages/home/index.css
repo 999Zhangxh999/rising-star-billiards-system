@@ -1,0 +1,54 @@
+.adm-home { padding: 32px 28px 240px; min-height: 100vh; }
+.adm-home-top { margin-bottom: 24px; }
+.adm-home-brand { font-size: 40px; font-weight: 700; color: #123f35; }
+.adm-home-sub { font-size: 24px; color: #5b7369; margin-top: 6px; }
+.adm-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 28px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 12px rgba(18, 63, 53, 0.04);
+}
+.adm-card-title { font-size: 30px; font-weight: 700; color: #18342e; margin-bottom: 12px; }
+.adm-card-foot { font-size: 24px; color: #5b7369; margin-top: 16px; line-height: 1.5; }
+.adm-day-picker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88px;
+}
+.adm-day-label { font-size: 26px; color: #5b7369; }
+.adm-day-value { font-size: 34px; font-weight: 700; color: #18342e; margin-top: 4px; }
+.adm-day-right { display: flex; align-items: center; gap: 14px; }
+.adm-day-switch { font-size: 24px; color: #12634e; }
+.adm-hero { background: #123f35; color: #ffffff; }
+.adm-hero-label { font-size: 26px; color: #bcd4cb; }
+.adm-hero-amount {
+  font-size: 76px;
+  font-weight: 700;
+  line-height: 1.2;
+  margin: 12px 0;
+  font-variant-numeric: tabular-nums;
+  color: #ffffff;
+}
+.adm-hero-note { font-size: 24px; color: #bcd4cb; margin-bottom: 20px; }
+.adm-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 88px;
+  font-size: 28px;
+  color: #18342e;
+  border-top: 1px solid #e8eee9;
+}
+.adm-hero .adm-entry { border-top-color: #2b5a4d; color: #ffffff; }
+.adm-entry-hover { opacity: 0.7; }
+.adm-entry-arrow { color: #5b7369; font-size: 30px; }
+.adm-hero .adm-entry-arrow { color: #bcd4cb; }
+.adm-entry-right { font-size: 26px; color: #5b7369; }
+.adm-refresh {
+  text-align: center;
+  font-size: 26px;
+  color: #5b7369;
+  padding: 20px;
+}

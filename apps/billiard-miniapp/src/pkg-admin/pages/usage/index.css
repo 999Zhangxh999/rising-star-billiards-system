@@ -1,0 +1,46 @@
+.adm-usage { padding: 32px 28px 80px; }
+.adm-usage-head { margin-bottom: 20px; }
+.adm-usage-title { display: block; font-size: 38px; font-weight: 700; color: #123f35; }
+.adm-usage-note { display: block; font-size: 26px; color: #5b7369; margin-top: 8px; line-height: 1.5; }
+.adm-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 26px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 12px rgba(18, 63, 53, 0.04);
+}
+.adm-card-title { font-size: 30px; font-weight: 700; color: #18342e; margin-bottom: 14px; }
+.adm-usage-day { display: flex; align-items: center; justify-content: space-between; font-size: 27px; font-weight: 600; }
+.adm-usage-switch { font-size: 24px; color: #12634e; }
+.adm-heat {
+  position: relative;
+  height: 520px;
+  background: #f3f5f2;
+  border-radius: 14px;
+  overflow: hidden;
+}
+.adm-heat-dot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 700;
+}
+.adm-heat-legend { font-size: 24px; color: #5b7369; margin-top: 14px; line-height: 1.5; }
+.adm-usage-empty { text-align: center; color: #5b7369; font-size: 26px; padding: 32px; }
+.adm-usage-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid #e8eee9;
+  font-size: 25px;
+}
+.adm-usage-rank { width: 34px; color: #5b7369; }
+.adm-usage-code { flex: 1; font-weight: 600; color: #18342e; }
+.adm-usage-meta { width: 70px; color: #5b7369; font-size: 24px; text-align: right; }
+.adm-usage-duration { width: 150px; text-align: right; color: #12634e; font-variant-numeric: tabular-nums; }

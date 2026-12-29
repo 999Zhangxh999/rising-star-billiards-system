@@ -1,0 +1,201 @@
+import { useState } from 'react'
+import Taro, { useDidShow, useRouter } from '@tarojs/taro'
+import { Button, Input, Text, View } from '@tarojs/components'
+import { api } from '../../../services/request'
+import { adminApi, describeError } from '../../api/admin'
+import AdminTabs from '../../components/AdminTabs'
+import StatusTag, { type TagTone } from '../../components/StatusTag'
+import { tableStatusLabel } from '../../utils/money'
+import type { Table } from '../../types'
+import './index.css'
+
+function toneOf(status: Table['status']): TagTone {
+  if (status === 'DISABLED') return 'danger'
+  if (status === 'IN_USE_REGULAR' || status === 'IN_USE_GROUP') return 'success'
+  if (status === 'RESERVED') return 'warn'
+  return 'neutral'
+}
+
+function parsePercent(value: string): number | null {
+  const n = Number(value)
+  return value.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
+}
+
+export default function TableManage() {
+  const router = useRouter()
+  const [items, setItems] = useState<Table[]>([])
+  const [busy, setBusy] = useState(false)
+  const [showAdd, setShowAdd] = useState(false)
+  const [form, setForm] = useState({ code: '', type: '星牌斯诺克', mapX: '50', mapY: '50' })
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [editForm, setEditForm] = useState({ code: '', type: '', mapX: '', mapY: '' })
+
+  async function load() {
+    try {
+      const board = await api.admin.tables()
+      setItems(board.items)
+    } catch (error) {
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    }
+  }
+  useDidShow(() => { void load() })
+
+  async function create() {
+    const mapX = parsePercent(form.mapX)
+    const mapY = parsePercent(form.mapY)
+    const code = form.code.trim()
+    const type = form.type.trim()
+    if (!code || code.length > 16 || !type || type.length > 32 || mapX === null || mapY === null) {
+      Taro.showToast({ title: '请检查编号、类型与 0-100 坐标', icon: 'none' })
+      return
+    }
+    setBusy(true)
+    try {
+      await adminApi.createTable({ code, type, mapX, mapY, enabled: true })
+      setForm({ code: '', type: '星牌斯诺克', mapX: '50', mapY: '50' })
+      setShowAdd(false)
+      await load()
+      Taro.showToast({ title: '球台已新增', icon: 'success' })
+    } catch (error) {
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function startEdit(t: Table) {
+    setEditingId(t.id)
+    setEditForm({ code: t.code, type: t.type, mapX: String(t.mapX), mapY: String(t.mapY) })
+  }
+
+  async function saveEdit() {
+    if (!editingId) return
+    const mapX = parsePercent(editForm.mapX)
+    const mapY = parsePercent(editForm.mapY)
+    const code = editForm.code.trim()
+    const type = editForm.type.trim()
+    if (!code || code.length > 16 || !type || type.length > 32 || mapX === null || mapY === null) {
+      Taro.showToast({ title: '请检查编号、类型与 0-100 坐标', icon: 'none' })
+      return
+    }
+    setBusy(true)
+    try {
+      await adminApi.editTable(editingId, { code, type, mapX, mapY })
+      setEditingId(null)
+      await load()
+      Taro.showToast({ title: '球台资料已保存', icon: 'success' })
+    } catch (error) {
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function toggleEnabled(t: Table) {
+    setBusy(true)
+    try {
+      await adminApi.setTableEnabled(t.id, !t.enabled)
+      await load()
+      Taro.showToast({ title: t.enabled ? '已停用' : '已启用', icon: 'success' })
+    } catch (error) {
+      await load()
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return <View className='adm-manage'>
+    <View className='adm-manage-head'>
+      <Text className='adm-manage-title'>管理</Text>
+      <Text className='adm-manage-note'>球台资料、押金与考勤 · 无开关台权限</Text>
+    </View>
+
+    <View className='adm-card'>
+      <View className='adm-manage-section'>
+        <Text>球台管理（{items.length} 台）</Text>
+        <View className='adm-mini-btn' hoverClass='adm-manage-hover' onClick={() => setShowAdd(!showAdd)}>
+          <Text>{showAdd ? '收起' : '+ 新增球台'}</Text>
+        </View>
+      </View>
+
+      {showAdd && <View className='adm-form'>
+        <View className='adm-form-label'>编号</View>
+        <Input className='adm-form-input' value={form.code} placeholder='例如 12' onInput={e => setForm({ ...form, code: e.detail.value })} />
+        <View className='adm-form-label'>类型</View>
+        <Input className='adm-form-input' value={form.type} placeholder='例如 星牌斯诺克' onInput={e => setForm({ ...form, type: e.detail.value })} />
+        <View className='adm-form-row'>
+          <View style={{ flex: 1 }}>
+            <View className='adm-form-label'>坐标 X（%）</View>
+            <Input className='adm-form-input' type='digit' value={form.mapX} onInput={e => setForm({ ...form, mapX: e.detail.value })} />
+          </View>
+          <View style={{ flex: 1, marginLeft: 16 }}>
+            <View className='adm-form-label'>坐标 Y（%）</View>
+            <Input className='adm-form-input' type='digit' value={form.mapY} onInput={e => setForm({ ...form, mapY: e.detail.value })} />
+          </View>
+        </View>
+        <Button className='adm-form-btn' disabled={busy} onClick={() => void create()}>确认新增</Button>
+      </View>}
+
+      {items.map(t => (
+        <View className='adm-item' key={t.id}>
+          <View className='adm-item-top'>
+            <Text className='adm-item-code'>{t.code} 号台 · {t.type}</Text>
+            <StatusTag text={tableStatusLabel(t.status)} tone={toneOf(t.status)} />
+          </View>
+          <View className='adm-item-meta'>
+            坐标 {t.mapX.toFixed(1)}% / {t.mapY.toFixed(1)}% · {t.reservationPaused ? '线上预约已暂停' : '线上预约正常'}
+          </View>
+          {editingId === t.id ? <View className='adm-form'>
+            <View className='adm-form-label'>编号</View>
+            <Input className='adm-form-input' value={editForm.code} onInput={e => setEditForm({ ...editForm, code: e.detail.value })} />
+            <View className='adm-form-label'>类型</View>
+            <Input className='adm-form-input' value={editForm.type} onInput={e => setEditForm({ ...editForm, type: e.detail.value })} />
+            <View className='adm-form-row'>
+              <View style={{ flex: 1 }}>
+                <View className='adm-form-label'>坐标 X（%）</View>
+                <Input className='adm-form-input' type='digit' value={editForm.mapX} onInput={e => setEditForm({ ...editForm, mapX: e.detail.value })} />
+              </View>
+              <View style={{ flex: 1, marginLeft: 16 }}>
+                <View className='adm-form-label'>坐标 Y（%）</View>
+                <Input className='adm-form-input' type='digit' value={editForm.mapY} onInput={e => setEditForm({ ...editForm, mapY: e.detail.value })} />
+              </View>
+            </View>
+            <View className='adm-item-actions'>
+              <Button size='mini' className='adm-form-btn' disabled={busy} onClick={() => void saveEdit()}>保存</Button>
+              <Button size='mini' className='adm-form-cancel' disabled={busy} onClick={() => setEditingId(null)}>取消</Button>
+            </View>
+          </View> : <View className='adm-item-actions'>
+            <View className='adm-mini-btn' hoverClass='adm-manage-hover' onClick={() => startEdit(t)}><Text>编辑资料</Text></View>
+            <View className={`adm-mini-btn ${t.enabled ? 'adm-mini-danger' : ''}`} hoverClass='adm-manage-hover'
+              onClick={() => void toggleEnabled(t)}>
+              <Text>{t.enabled ? '整台停用' : '重新启用'}</Text>
+            </View>
+          </View>}
+          <View className='adm-item-note'>{t.enabled ? '停用将禁止新预约与新开台；已有预约或占用中会被拦截。' : '重新启用会保留此前线上预约设置。'}</View>
+        </View>
+      ))}
+
+      <View className='adm-blocked'>
+        <View className='adm-blocked-title'>暂停线上预约（等待接口契约）</View>
+        <View className='adm-blocked-desc'>管理员侧「暂停线上预约」接口与字段尚未确认，暂不开放操作；整台停用保留已有预约设置不受影响。</View>
+        <Button size='mini' className='adm-blocked-btn' disabled>暂停线上预约 · 暂不可用</Button>
+      </View>
+    </View>
+
+    <View className='adm-card adm-links'>
+      <View className='adm-entry' hoverClass='adm-manage-hover'
+        onClick={() => void Taro.navigateTo({ url: '/pkg-admin/pages/deposit/index' })}>
+        <Text>押金设置</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-manage-hover'
+        onClick={() => void Taro.navigateTo({
+          url: '/pkg-admin/pages/attendance/index' + (router.params.businessDayId ? `?businessDayId=${encodeURIComponent(router.params.businessDayId)}` : ''),
+        })}>
+        <Text>考勤记录</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+    </View>
+
+    <AdminTabs active='manage' businessDayId={router.params.businessDayId} />
+  </View>
+}

@@ -1,52 +1,118 @@
 import { useState } from 'react'
-import { Button, Input, Text, View } from '@tarojs/components'
-import { useDidShow } from '@tarojs/taro'
-import type { Ledger, Overview } from '@star/api'
-import { api, report } from '../../../services/request'
+import Taro, { useDidShow, useRouter } from '@tarojs/taro'
+import { Picker, Text, View } from '@tarojs/components'
+import type { Day, Overview } from '@star/api'
+import type { ChannelDisplay } from '../../types'
+import { api } from '../../../services/request'
+import { adminApi, describeError } from '../../api/admin'
+import AdminTabs from '../../components/AdminTabs'
+import IncomeBars from '../../components/IncomeBars'
+import StatusTag from '../../components/StatusTag'
+import { formatDate, formatMoney } from '../../utils/money'
+import { toChannelDisplays } from '../../utils/channels'
+import './index.css'
 
 export default function Home() {
-  const [data, setData] = useState<Overview>()
-  const [ledger, setLedger] = useState<Ledger[]>([])
-  const [deposit, setDeposit] = useState('')
-  const [amounts, setAmounts] = useState<Record<string, string>>({})
+  const router = useRouter()
+  const [days, setDays] = useState<Day[]>([])
+  const [selectedDayId, setSelectedDayId] = useState<string | undefined>(router.params.businessDayId)
+  const [overview, setOverview] = useState<Overview>()
+  const [channels, setChannels] = useState<ChannelDisplay[]>([])
   const [busy, setBusy] = useState(false)
-  async function refresh(action?: () => Promise<unknown>) {
+
+  async function load(dayId?: string) {
     setBusy(true)
     try {
-      if (action) await action()
-      const [summary, board] = await Promise.all([api.admin.overview(), api.admin.tables()])
-      setData(summary)
-      setDeposit(board.depositAmount)
-      const entries = await api.admin.ledger({ businessDayId: summary.businessDayId ?? undefined, size: 100 })
-      setLedger(entries.items.filter(e => e.type === 'GROUP'))
-    } catch (error) { report(error) }
-    finally { setBusy(false) }
+      const dayPage = await api.admin.days({ size: 100 })
+      setDays(dayPage.items)
+      const target = dayId ?? selectedDayId ?? dayPage.items[0]?.id
+      const [summary, breakdown] = await Promise.all([
+        api.admin.overview(target),
+        adminApi.breakdown('channels', target),
+      ])
+      setOverview(summary)
+      setSelectedDayId(summary.businessDayId ?? undefined)
+      setChannels(toChannelDisplays(breakdown))
+    } catch (error) {
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setBusy(false)
+    }
   }
-  useDidShow(() => { void refresh() })
 
-  return <View className='screen'>
-    <View className='title'>经营概览</View>
-    <View className='note'>当前或最近营业日 · 内部联调</View>
-    {data && <View className='surface'>
-      <View>已确认实收（元）</View>
-      <View className='amount'>{data.totalActual}</View>
-      <View className='row'><Text>常规实收</Text><Text>{data.regularActual}</Text></View>
-      <View className='row'><Text>团购表面金额</Text><Text>团购已确认实收</Text></View>
-      <View className='row'><Text>{data.groupFace}</Text><Text>{data.groupActual}</Text></View>
-      <View className='row'><Text>手工押金收入</Text><Text>{data.depositRevenue}</Text></View>
-      <View className='note'>待确认团购 {data.unconfirmedGroupCount} 笔 · 押金待更正 {data.pendingCorrections} 笔</View>
-      <Button className='secondary' disabled={busy} onClick={() => refresh()}>刷新</Button>
-    </View>}
-    <View className='surface'>
-      <View>新预约押金（元）</View>
-      <Input type='digit' value={deposit} onInput={e => setDeposit(e.detail.value)} />
-      <Button disabled={busy || !deposit} onClick={() => refresh(() => api.admin.deposit(deposit))}>保存押金</Button>
+  useDidShow(() => { void load() })
+
+  const selectedDay = days.find(d => d.id === selectedDayId)
+  const dayIndex = Math.max(0, days.findIndex(d => d.id === selectedDayId))
+
+  function navigate(url: string) {
+    void Taro.navigateTo({ url: url + (selectedDayId ? `?businessDayId=${encodeURIComponent(selectedDayId)}` : '') })
+  }
+
+  return <View className='adm-home'>
+    <View className='adm-home-top'>
+      <View className='adm-home-brand'>明月台球 · 经营</View>
+      <View className='adm-home-sub'>老板工作台</View>
     </View>
-    {ledger.map(e => <View className='surface' key={e.id}>
-      <View>{e.channel} · {e.startedAt.slice(11, 16)} · 表面 ¥{e.faceAmount}</View>
-      <Input type='digit' placeholder='未确认实收' value={amounts[e.id] ?? e.actualAmount ?? ''}
-        onInput={event => setAmounts({ ...amounts, [e.id]: event.detail.value })} />
-      <Button disabled={busy || !amounts[e.id]} onClick={() => refresh(() => api.admin.actual(e.id, amounts[e.id]))}>保存团购实收</Button>
-    </View>)}
+
+    <View className='adm-card adm-day-card'>
+      <Picker mode='selector' range={days.map(d => `${formatDate(d.businessDate)} ${d.status === 'OPEN' ? '营业中' : '已日结'}`)}
+        value={dayIndex}
+        onChange={e => {
+          const idx = Number(e.detail.value)
+          const day = days[idx]
+          if (day) void load(day.id)
+        }}>
+        <View className='adm-day-picker'>
+          <View>
+            <View className='adm-day-label'>营业日</View>
+            <View className='adm-day-value'>{selectedDay ? formatDate(selectedDay.businessDate) : '暂无营业日'}</View>
+          </View>
+          <View className='adm-day-right'>
+            {selectedDay && <StatusTag text={selectedDay.status === 'OPEN' ? '营业中' : '已日结'}
+              tone={selectedDay.status === 'OPEN' ? 'success' : 'neutral'} />}
+            <Text className='adm-day-switch'>切换</Text>
+          </View>
+        </View>
+      </Picker>
+    </View>
+
+    {overview && <View className='adm-card adm-hero'>
+      <View className='adm-hero-label'>本营业收入（元）</View>
+      <View className='adm-hero-amount'>{formatMoney(overview.totalActual)}</View>
+      <View className='adm-hero-note'>团购按实际到账金额统计 · 表面金额不计入收入</View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/table-revenue/index')}>
+        <Text>各台收入</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+    </View>}
+
+    <View className='adm-card'>
+      <View className='adm-card-title'>收入构成</View>
+      <IncomeBars items={channels} totalActual={overview?.totalActual ?? '0.00'} />
+      <View className='adm-card-foot'>金额与占比均由服务端统计，合计等于本营业收入</View>
+    </View>
+
+    <View className='adm-card'>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/ledger/index')}>
+        <Text>全部账目</Text>
+        <Text className='adm-entry-right'>
+          {overview && overview.unconfirmedGroupCount > 0
+            ? `待确认团购 ${overview.unconfirmedGroupCount} 笔` : `${overview?.orderCount ?? 0} 笔`}
+          <Text className='adm-entry-arrow'> &gt;</Text>
+        </Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/deposit/index')}>
+        <Text>押金设置</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/attendance/index')}>
+        <Text>考勤记录</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+    </View>
+
+    <View className='adm-refresh' onClick={() => void load()} hoverClass='adm-entry-hover'>
+      <Text>{busy ? '刷新中...' : '刷新数据'}</Text>
+    </View>
+
+    <AdminTabs active='home' businessDayId={selectedDayId} />
   </View>
 }

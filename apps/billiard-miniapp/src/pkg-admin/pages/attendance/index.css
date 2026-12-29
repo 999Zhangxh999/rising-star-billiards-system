@@ -1,0 +1,24 @@
+.adm-att { padding: 32px 28px 80px; }
+.adm-att-title { font-size: 38px; font-weight: 700; color: #123f35; margin-bottom: 20px; }
+.adm-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 26px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 12px rgba(18, 63, 53, 0.04);
+}
+.adm-att-day { display: flex; align-items: center; justify-content: space-between; font-size: 29px; font-weight: 600; }
+.adm-att-switch { font-size: 24px; color: #12634e; }
+.adm-att-empty { text-align: center; color: #5b7369; font-size: 27px; padding: 48px 20px; }
+.adm-att-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  font-size: 26px;
+  color: #5b7369;
+}
+.adm-att-strong { color: #12634e; font-weight: 700; font-variant-numeric: tabular-nums; }
+.adm-att-row-top { display: flex; align-items: center; justify-content: space-between; }
+.adm-att-staff { font-size: 29px; font-weight: 700; color: #18342e; }
+.adm-att-meta { font-size: 24px; color: #5b7369; margin-top: 10px; font-variant-numeric: tabular-nums; }

@@ -1,0 +1,37 @@
+.adm-ledger { padding: 32px 28px 80px; }
+.adm-ledger-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 20px; }
+.adm-ledger-title { font-size: 38px; font-weight: 700; color: #123f35; }
+.adm-ledger-count { font-size: 24px; color: #5b7369; }
+.adm-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 26px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 12px rgba(18, 63, 53, 0.04);
+}
+.adm-ledger-day { display: flex; align-items: center; justify-content: space-between; font-size: 29px; font-weight: 600; }
+.adm-ledger-switch { font-size: 24px; color: #12634e; }
+.adm-ledger-note { font-size: 24px; color: #5b7369; line-height: 1.5; margin-top: 14px; }
+.adm-ledger-empty { text-align: center; color: #5b7369; font-size: 27px; padding: 48px 26px; }
+.adm-ledger-row-top { display: flex; align-items: center; justify-content: space-between; }
+.adm-ledger-type { font-size: 29px; font-weight: 700; color: #18342e; }
+.adm-ledger-meta { font-size: 26px; color: #5b7369; margin: 10px 0; }
+.adm-ledger-money {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 26px;
+  color: #18342e;
+  font-variant-numeric: tabular-nums;
+}
+.adm-ledger-more {
+  text-align: center;
+  padding: 26px;
+  margin: 8px 0 32px;
+  background: #e1f1ea;
+  color: #12634e;
+  border-radius: 14px;
+  font-size: 27px;
+}
+.adm-ledger-more-hover { opacity: 0.75; }
+.adm-ledger-end { text-align: center; font-size: 26px; color: #5b7369; padding: 24px; }
