@@ -1,0 +1,136 @@
+# 明日之星台球厅 MySQL 数据库方案
+
+本项目使用 MySQL 8.0.46、InnoDB、utf8mb4、Flyway 和 Redis 7。后端按北京时间处理营业日。开发环境采用一店一库，三端共用同一个 Spring Boot API。付款和退款仍由开发环境模拟，消费金额由营业员和老板手工确认。
+
+## 一、如何启动和切换
+
+在 Windows 双击项目根目录的 `scripts\start-mysql.cmd` 或在 CMD 执行以下命令。需要 Docker Desktop 正常运行、JDK 21 和 Maven 3.9。
+
+~~~cmd
+cd /d "D:\桌面\台球厅\系统\rising-star-billiards-system"
+scripts\start-mysql.cmd
+~~~
+
+脚本首次运行时自动创建缺失的 .env.local，启动 MySQL 与 Redis 并等待健康检查，随后启动 dev 后端。端口默认 8080。原有沙盒占用 8080 时，请先在沙盒终端按 Ctrl+C，或另开端口运行 `scripts\start-mysql.cmd -Port 18080`。本次交付在 18080 启动了 MySQL 版后端，可先访问 [健康检查](http://127.0.0.1:18080/actuator/health) 和 [接口文档](http://127.0.0.1:18080/swagger-ui.html)。
+
+### 同时保留沙盒
+
+18080 健康检查返回 UP 时，直接在新 CMD 终端执行下面三行，打开 [独立吧台](http://127.0.0.1:5174)。下次后端进程已结束时，先按上节启动 18080。
+
+~~~cmd
+cd /d "D:\桌面\台球厅\系统\rising-star-billiards-system"
+set "API_ORIGIN=http://127.0.0.1:18080"
+pnpm --filter @star/web exec vite --host 127.0.0.1 --port 5174 --strictPort
+~~~
+
+微信小程序同样在项目根目录执行 `set "API_ORIGIN=http://127.0.0.1:18080"` 后再执行 `pnpm dev:weapp`。PowerShell 对应写法为 `$env:API_ORIGIN='http://127.0.0.1:18080'`。默认 8080 启动时，直接在新终端运行 `pnpm dev:web` 和 `pnpm dev:weapp`。切换后端后请重新登录。
+
+**账号**：营业员 staff01 和老板 admin01 分别使用项目根目录 .env.local 中的 STAFF_PASSWORD、ADMIN_PASSWORD。它们在重启后有效。顾客使用四位模拟账号。原沙盒使用 H2，沙盒中的临时记录不会自动导入 MySQL。
+
+### Workbench 或 VS Code 数据库连接
+
+| 项目 | 值 |
+| --- | --- |
+| 连接类型 | MySQL Standard TCP/IP |
+| 主机 | 127.0.0.1 |
+| 本机端口 | 13306 |
+| 数据库 | rising_star |
+| 应用用户名 | rising_star |
+| 密码 | .env.local 中的 DB_PASSWORD |
+| Redis | 127.0.0.1 端口 16379，凭据为 REDIS_PASSWORD |
+| 持久化位置 | Docker 命名卷 rising-star-dev_mysql_data，容器 /var/lib/mysql |
+
+电脑上的 Windows MySQL80 仍使用 3306。上述端口仅通过 infra/compose.local.yaml 绑定本机回环地址。全容器模式通过内部服务名 mysql:3306、redis:6379 通信。两种模式共用同一项目卷，请一次只启动一个连接该库的后端，避免重复调度。已初始化卷的账号密码不能只靠改 .env.local 轮换。
+
+## 二、数据结构和业务关系
+
+~~~mermaid
+erDiagram
+  business_day ||--o{ attendance_record : shifts
+  business_day ||--o{ booking : receives
+  business_day ||--o{ consumption_order : records
+  customer ||--o{ booking : creates
+  billiard_table ||--o{ booking : reserves
+  billiard_table ||--o| table_occupancy : holds
+  booking ||--|| payment_order : deposit
+  payment_order ||--o| refund_order : refunds
+  booking o|--o| consumption_order : starts
+  billiard_table ||--o{ consumption_order : hosts
+  group_package o|--o{ consumption_order : snapshot
+~~~
+
+图中包含业务关联。套餐通过快照保留历史信息，当前占用由 kind 与 ref_id 指向预约或消费。完整可执行 DDL 在仓库 backend/src/main/resources/db 下。
+
+| 表 | 业务含义和关键约束 |
+| --- | --- |
+| store_config | 单店配置行，默认押金 20 元。创建预约时复制金额，调价不影响已有订单 |
+| customer | 模拟顾客 ID、手机号、昵称。手机号唯一，正常列表展示脱敏信息 |
+| business_day | 打卡开班、收班时间、营业日期。open_guard 唯一保证同时最多一个开放营业日 |
+| attendance_record | 营业日与营业员组成联合主键，记录上班和下班 |
+| billiard_table | 台号唯一、类型、百分比位置、启用与暂停预约。开发库预置 11 台 |
+| table_occupancy | table_id 主键保证每张台同时最多一项占用，释放时核对 ref_id |
+| booking | 预约时间、付款期限、有效期限、超时与实际扣款收入。有效顾客和有效球台分别唯一 |
+| payment_order | 每笔预约一张押金支付单。普通消费现场付款独立处理 |
+| refund_order | 每笔支付最多一张全额退款单。复合外键校验预约、支付单和退款金额一致 |
+| group_package | 预置套餐名称、渠道、分钟数和表面金额。美团、抖音的购买与券核验在系统外完成 |
+| consumption_order | 正式用台记录。每笔预约最多关联一张消费单。团购保存实际选用的套餐名称、价格、时长快照 |
+| audit_log | 操作人、动作、目标、原值、新值、时间、原因。记录金额修改及完整号码查看 |
+| command_receipt | 操作人和请求 UUID 联合主键，保存请求摘要及回执约 24 小时，防止重复写入 |
+
+flyway_schema_history 额外记录迁移版本与校验结果。Redis 只负责短期凭据、登录失败计数和 WebSocket 票据。
+
+### 业务规则
+
+- 单店写操作在事务内锁定配置行，再校验状态和唯一约束。待付款不占台。确认押金后保留 30 分钟，最晚到当日午夜。正常到店或有效取消退押金。超时释放，同营业日通融开台后可再单独退款。
+- 常规在新系统直接开台，关台必须输入实际到账，允许 0 元。团购按套餐时长倒计时。表面金额与实际到账分列，老板可更正任意历史营业日的团购到账并留痕。
+- 金额均为人民币元，数据库 DECIMAL(8,2)，Java BigDecimal，接口字符串。NULL 表示待确认。跨零点按 business_day_id 归属，不能根据关台自然日拆分收入。
+- 实际营收等于常规实收、已确认团购实收和人工登记的扣留押金之和。迟到退款后若已录入扣款，营业员须在收班前手工更正。
+
+### 按营业日核账
+
+以下只读 SQL 可以直接在 Workbench 中执行。分别汇总消费和押金，避免多笔预约与多张消费单连接时重复计数。
+
+~~~sql
+USE rising_star;
+SELECT d.business_date, d.id,
+       COALESCE(c.regular_paid,0) AS regular_paid,
+       COALESCE(c.group_face,0) AS group_face,
+       COALESCE(c.group_paid,0) AS group_paid,
+       COALESCE(c.pending,0) AS pending_groups,
+       COALESCE(b.retained,0) AS retained,
+       COALESCE(c.regular_paid,0) + COALESCE(c.group_paid,0)
+         + COALESCE(b.retained,0) AS total_paid
+FROM business_day d
+LEFT JOIN (
+  SELECT business_day_id,
+    SUM(CASE WHEN type='REGULAR' THEN actual_amount ELSE 0 END) AS regular_paid,
+    SUM(CASE WHEN type='GROUP' THEN face_amount ELSE 0 END) AS group_face,
+    SUM(CASE WHEN type='GROUP' THEN actual_amount ELSE 0 END) AS group_paid,
+    SUM(type='GROUP' AND actual_amount IS NULL) AS pending
+  FROM consumption_order GROUP BY business_day_id
+) c ON c.business_day_id=d.id
+LEFT JOIN (
+  SELECT business_day_id, SUM(deposit_revenue) AS retained
+  FROM booking GROUP BY business_day_id
+) b ON b.business_day_id=d.id
+ORDER BY d.opened_at DESC;
+~~~
+
+## 三、迁移和运行维护
+
+1. V1__store.sql 建立正式表结构，V2__demo.sql 在 dev/test 写入演示球台和套餐，V3__business_integrity.sql 增加金额、状态、退款一致性检查和查询索引。现有库升级前先备份并检查历史脏数据。后续追加 V4 及更高版本，避免重写已执行的迁移。
+2. 停止前台后端使用 Ctrl+C。关闭项目数据库和 Redis 时使用下面的命令，保留数据卷。再次运行启动脚本即可恢复。删除数据卷会清空数据库。
+3. 每日收班后和升级前运行备份命令。备份文件在项目 .local/backups，包含手机号等敏感数据，应限制访问并加密异地保存。凭据与数据库备份分开保管。建议保留最近 30 天，每月演练恢复。
+
+~~~cmd
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-mysql.ps1
+docker compose --env-file .env.local -f infra/compose.yaml -f infra/compose.local.yaml stop mysql redis
+~~~
+
+**恢复演练**：在另一套隔离的 MySQL 8 实例创建全新空库 rising_star_restore，使用 Workbench 的 Data Import 导入生成的单文件 SQL，目标选择该空库。检查迁移记录、球台数量、顾客数量和营业日汇总。核对通过后再安排正式切换。该备份只包含项目库的结构与数据，账号和授权需另行准备。
+
+## 四、验证记录与上线边界
+
+本次 MySQL 8.0.46 已成功执行 V1 至 V3。通过 HTTP 模拟登录写入测试账号 1234，重启容器后仍有 1 个测试账号、11 张球台。备份导入独立恢复库后，记录数和 3 条迁移记录一致。独立测试库执行 9 项业务用例全部通过，常规 Maven 验证 10 项测试通过。业务库未写入虚构营业额。
+
+当前为持久化开发环境。正式投入营业前需单独创建生产库与最小权限运行账号，由迁移账号执行 DDL，关闭测试网关和演示种子，接入真实身份与押金网关，完善手机号保护、加密连接、异地备份及故障恢复。当前脚本提供手动备份，尚未部署定时任务。

@@ -47,7 +47,13 @@ pnpm dev:weapp
 - [接口文档](http://127.0.0.1:8080/swagger-ui.html) · [健康检查](http://127.0.0.1:8080/actuator/health) · [请求示例与接口边界](docs/api.md)
 - [五分钟验收步骤](docs/acceptance.md) · [实现进度](docs/progress.md) · [技术取舍与暂定规则](docs/decisions.md)
 
-## 持久化联调
+## MySQL 持久化联调
+
+本机开发可在 CMD 运行 `scripts\start-mysql.cmd`。脚本启动 Docker 中的 MySQL 8 和 Redis 7，在本机运行 Spring Boot，自动执行 Flyway。数据库连接使用 127.0.0.1 的 13306 端口，库名和用户均为 `rising_star`，密码取自本地 .env.local 的 DB_PASSWORD。备份、恢复、表关系和核账 SQL 见 [MySQL 数据库方案](docs/mysql.md)。
+
+默认端口 8080 已被沙盒占用时，可用 `scripts\start-mysql.cmd -Port 18080`。在新的 CMD 终端执行 `set "API_ORIGIN=http://127.0.0.1:18080"` 后再启动前端。切换环境后重新登录。
+
+### 全容器模式
 
 Docker Desktop 正常运行后，先停止临时后端，避免 8080 端口冲突。首次启动生成私有环境文件。本机若已存在则直接使用。密码分别取 `STAFF_PASSWORD` 和 `ADMIN_PASSWORD`，不要把文件提交或发给他人。
 
