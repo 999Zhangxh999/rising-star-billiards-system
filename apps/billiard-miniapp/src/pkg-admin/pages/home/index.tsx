@@ -81,6 +81,21 @@ export default function Home() {
       <View className='adm-hero-label'>本营业收入（元）</View>
       <View className='adm-hero-amount'>{formatMoney(overview.totalActual)}</View>
       <View className='adm-hero-note'>团购按实际到账金额统计 · 表面金额不计入收入</View>
+      <View className='adm-hero-stats'>
+        <View className='adm-hero-stat'>
+          <View className='adm-hero-stat-value'>{formatMoney(overview.groupFace)}</View>
+          <View className='adm-hero-stat-label'>团购表面合计</View>
+        </View>
+        <View className='adm-hero-stat'>
+          <View className='adm-hero-stat-value'>{overview.occupiedCount}</View>
+          <View className='adm-hero-stat-label'>在台数</View>
+        </View>
+        <View className='adm-hero-stat'>
+          <View className='adm-hero-stat-value'>{overview.activeBookingCount}</View>
+          <View className='adm-hero-stat-label'>有效预约数</View>
+        </View>
+      </View>
+      <View className='adm-hero-stats-note'>表面合计为团购平台显示价（不计入收入）；在台数与有效预约数由服务端实时统计</View>
       <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/table-revenue/index')}>
         <Text>各台收入</Text><Text className='adm-entry-arrow'>&gt;</Text>
       </View>
