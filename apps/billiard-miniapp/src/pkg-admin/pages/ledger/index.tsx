@@ -6,6 +6,7 @@ import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
 import GroupActualEditor from '../../components/GroupActualEditor'
 import StatusTag from '../../components/StatusTag'
+import { buildLedgerCsv, ledgerFileName } from '../../utils/export'
 import { formatClock, formatDate, formatDuration, formatMoney, ledgerTypeLabel } from '../../utils/money'
 import './index.css'
 
@@ -20,6 +21,7 @@ export default function LedgerPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
+  const [exporting, setExporting] = useState(false)
 
   const tableId = router.params.tableId
   const channel = router.params.channel
@@ -68,6 +70,63 @@ export default function LedgerPage() {
   }
   useReachBottom(() => loadMore())
 
+  async function fetchAllRows(targetDay: string | undefined): Promise<Ledger[]> {
+    const all: Ledger[] = []
+    for (let p = 1; p <= 20; p++) {
+      const res = await api.admin.ledger({ businessDayId: targetDay, tableId, channel, page: p, size: 100 })
+      all.push(...res.items)
+      if (all.length >= res.total || res.items.length === 0) break
+    }
+    return all
+  }
+
+  async function exportLedger() {
+    if (exporting) return
+    if (total === 0) {
+      Taro.showToast({ title: '暂无可导出账目', icon: 'none' })
+      return
+    }
+    try {
+      const choice = await Taro.showActionSheet({ itemList: ['复制账目文本', '导出文件并转发'] })
+      if (choice.tapIndex !== 0 && choice.tapIndex !== 1) return
+      setExporting(true)
+      Taro.showLoading({ title: '正在导出...' })
+      const rows = await fetchAllRows(dayId)
+      const dayLabel = selectedDay ? formatDate(selectedDay.businessDate) : '营业日'
+      const csv = buildLedgerCsv(rows, dayLabel, tableMap)
+      const fileName = ledgerFileName(dayLabel, tableId ? tableMap[tableId] : undefined)
+      Taro.hideLoading()
+      if (choice.tapIndex === 0) {
+        await Taro.setClipboardData({ data: csv })
+        Taro.showToast({ title: `已复制 ${rows.length} 笔账目`, icon: 'none' })
+        return
+      }
+      const fs = Taro.getFileSystemManager()
+      const csvPath = `${Taro.env.USER_DATA_PATH}/${fileName}`
+      fs.writeFileSync(csvPath, csv, 'utf8')
+      const share = (Taro as unknown as {
+        shareFileMessage?: (o: { filePath: string; fileName: string }) => Promise<unknown>
+      }).shareFileMessage
+      if (share) {
+        try {
+          await share({ filePath: csvPath, fileName })
+          return
+        } catch (error) {
+          const errMsg = String((error as { errMsg?: string })?.errMsg || '')
+          if (errMsg.includes('cancel')) return
+        }
+      }
+      const txtPath = `${Taro.env.USER_DATA_PATH}/${fileName.replace(/\.csv$/, '.txt')}`
+      fs.writeFileSync(txtPath, csv, 'utf8')
+      await Taro.openDocument({ filePath: txtPath, showMenu: true })
+    } catch (error) {
+      Taro.hideLoading()
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setExporting(false)
+    }
+  }
+
   const dayIndex = Math.max(0, days.findIndex(d => d.id === dayId))
   const selectedDay = days.find(d => d.id === dayId)
   const hasMore = items.length < total
@@ -94,6 +153,10 @@ export default function LedgerPage() {
         </View>
       </Picker>
       <View className='adm-ledger-note'>团购按实际到账金额计入收入；超时扣除押金单列计入总收入</View>
+      {total > 0 && <View className='adm-ledger-export' hoverClass='adm-ledger-export-hover'
+        onClick={() => void exportLedger()}>
+        <Text>{exporting ? '导出中...' : '导出当前账目（复制 / 转发）'}</Text>
+      </View>}
     </View>
 
     {items.length === 0 && !loading && <View className='adm-card adm-ledger-empty'>暂无账目记录</View>}
