@@ -4,7 +4,7 @@ import { Picker, Text, View } from '@tarojs/components'
 import type { Day, Overview } from '@star/api'
 import type { ChannelDisplay } from '../../types'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import AdminTabs from '../../components/AdminTabs'
 import IncomeBars from '../../components/IncomeBars'
 import StatusTag from '../../components/StatusTag'
@@ -28,7 +28,7 @@ export default function Home() {
       const target = dayId ?? selectedDayId ?? dayPage.items[0]?.id
       const [summary, breakdown] = await Promise.all([
         api.admin.overview(target),
-        adminApi.breakdown('channels', target),
+        api.admin.breakdown('channels', target),
       ])
       setOverview(summary)
       setSelectedDayId(summary.businessDayId ?? undefined)
@@ -106,6 +106,14 @@ export default function Home() {
       </View>
       <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/attendance/index')}>
         <Text>考勤记录</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/corrections/index')}>
+        <Text>日结更正记录</Text>
+        <Text className='adm-entry-right'>
+          {overview && overview.pendingCorrections > 0
+            ? `待更正 ${overview.pendingCorrections} 笔` : ''}
+          <Text className='adm-entry-arrow'> &gt;</Text>
+        </Text>
       </View>
     </View>
 

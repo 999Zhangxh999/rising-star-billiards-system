@@ -4,6 +4,7 @@ import { Picker, Text, View } from '@tarojs/components'
 import type { Day, Ledger, Table } from '@star/api'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
+import CorrectionEditor from '../../components/CorrectionEditor'
 import GroupActualEditor from '../../components/GroupActualEditor'
 import StatusTag from '../../components/StatusTag'
 import { buildLedgerCsv, ledgerFileName } from '../../utils/export'
@@ -22,6 +23,7 @@ export default function LedgerPage() {
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
   const [exporting, setExporting] = useState(false)
+  const [activeEditor, setActiveEditor] = useState<{ id: string; kind: 'group' | 'correction' } | null>(null)
 
   const tableId = router.params.tableId
   const channel = router.params.channel
@@ -145,6 +147,7 @@ export default function LedgerPage() {
           if (!day || day.id === dayId) return
           setDayId(day.id)
           setItems([])
+          setActiveEditor(null)
           void fetchPage(day.id, 1, false)
         }}>
         <View className='adm-ledger-day'>
@@ -152,11 +155,19 @@ export default function LedgerPage() {
           <Text className='adm-ledger-switch'>切换</Text>
         </View>
       </Picker>
-      <View className='adm-ledger-note'>团购按实际到账金额计入收入；超时扣除押金单列计入总收入</View>
-      {total > 0 && <View className='adm-ledger-export' hoverClass='adm-ledger-export-hover'
-        onClick={() => void exportLedger()}>
-        <Text>{exporting ? '导出中...' : '导出当前账目（复制 / 转发）'}</Text>
-      </View>}
+      <View className='adm-ledger-note'>团购按实际到账金额计入收入；超时扣除押金单列计入总收入。日结后错账更正金额归原营业日。</View>
+      <View className='adm-ledger-tools'>
+        {total > 0 && <View className='adm-ledger-export' hoverClass='adm-ledger-export-hover'
+          onClick={() => void exportLedger()}>
+          <Text>{exporting ? '导出中...' : '导出当前账目（复制 / 转发）'}</Text>
+        </View>}
+        <View className='adm-ledger-export adm-ledger-history' hoverClass='adm-ledger-export-hover'
+          onClick={() => void Taro.navigateTo({
+            url: '/pkg-admin/pages/corrections/index' + (dayId ? `?businessDayId=${encodeURIComponent(dayId)}` : ''),
+          })}>
+          <Text>更正记录与审计 &gt;</Text>
+        </View>
+      </View>
     </View>
 
     {items.length === 0 && !loading && <View className='adm-card adm-ledger-empty'>暂无账目记录</View>}
@@ -176,12 +187,29 @@ export default function LedgerPage() {
           <Text>{entry.type === 'GROUP' ? `表面 ${formatMoney(entry.faceAmount, false)}` : '非团购单'}</Text>
           <Text>实收 {formatMoney(entry.actualAmount)}</Text>
         </View>
+        {entry.needsRevenueCorrection && <View className='adm-ledger-alert'>
+          已退款但仍有扣留押金收入，请登记更正为零
+        </View>}
         {entry.type === 'GROUP' && <GroupActualEditor
           orderId={entry.id}
           faceAmount={entry.faceAmount}
           actualAmount={entry.actualAmount}
+          open={activeEditor?.id === entry.id && activeEditor.kind === 'group'}
+          onOpenChange={next => setActiveEditor(next ? { id: entry.id, kind: 'group' } : null)}
           onSaved={() => fetchPage(dayId, 1, false)}
         />}
+        {selectedDay?.status === 'CLOSED' && (
+          activeEditor?.id === entry.id && activeEditor.kind === 'correction'
+            ? <CorrectionEditor
+              row={entry}
+              onClose={() => setActiveEditor(null)}
+              onSaved={() => fetchPage(dayId, 1, false)}
+            />
+            : <View className='adm-ledger-action' hoverClass='adm-ledger-export-hover'
+              onClick={() => setActiveEditor({ id: entry.id, kind: 'correction' })}>
+              <Text>登记更正</Text>
+            </View>
+        )}
       </View>
     ))}
 

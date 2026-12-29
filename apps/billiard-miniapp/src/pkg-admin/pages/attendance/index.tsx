@@ -3,7 +3,7 @@ import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
 import type { Day } from '@star/api'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import StatusTag from '../../components/StatusTag'
 import { formatClock, formatDate, formatDuration } from '../../utils/money'
 import type { Attendance } from '../../types'
@@ -30,7 +30,7 @@ export default function AttendancePage() {
       setDays(dayPage.items)
       const target = day ?? dayId ?? dayPage.items[0]?.id
       setDayId(target)
-      setRows(await adminApi.attendance(target))
+      setRows(await api.admin.attendance(target))
     } catch (error) {
       Taro.showToast({ title: describeError(error), icon: 'none' })
     } finally {

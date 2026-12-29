@@ -1,0 +1,42 @@
+.adm-corr-page { padding: 32px 28px 80px; }
+.adm-corr-head { margin-bottom: 20px; }
+.adm-corr-title { display: block; font-size: 38px; font-weight: 700; color: #123f35; }
+.adm-corr-sub { display: block; font-size: 25px; color: #5b7369; margin-top: 8px; }
+.adm-card {
+  background: #ffffff;
+  border-radius: 20px;
+  padding: 26px;
+  margin-bottom: 18px;
+  box-shadow: 0 2px 12px rgba(18, 63, 53, 0.04);
+}
+.adm-corr-day { display: flex; align-items: center; justify-content: space-between; font-size: 29px; font-weight: 600; }
+.adm-corr-switch { font-size: 24px; color: #12634e; }
+.adm-corr-note { font-size: 24px; color: #5b7369; line-height: 1.5; margin-top: 14px; }
+.adm-corr-empty { text-align: center; color: #5b7369; font-size: 27px; padding: 48px 26px; }
+.adm-corr-row-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adm-corr-row-type { font-size: 28px; font-weight: 700; color: #18342e; }
+.adm-corr-row-time { font-size: 24px; color: #5b7369; }
+.adm-corr-change {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin: 12px 0;
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+}
+.adm-corr-old { color: #5b7369; text-decoration: line-through; }
+.adm-corr-arrow { color: #5b7369; }
+.adm-corr-new { color: #12634e; font-weight: 700; }
+.adm-corr-meta { font-size: 24px; color: #5b7369; }
+.adm-corr-reason { font-size: 25px; color: #18342e; margin-top: 8px; line-height: 1.5; }
+.adm-corr-more {
+  text-align: center;
+  padding: 26px;
+  margin: 8px 0 32px;
+  background: #e1f1ea;
+  color: #12634e;
+  border-radius: 14px;
+  font-size: 27px;
+}
+.adm-corr-hover { opacity: 0.75; }
+.adm-corr-end { text-align: center; font-size: 26px; color: #5b7369; padding: 24px; }

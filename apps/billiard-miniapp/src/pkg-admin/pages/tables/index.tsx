@@ -3,7 +3,7 @@ import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Text, View } from '@tarojs/components'
 import type { Table } from '@star/api'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import AdminTabs from '../../components/AdminTabs'
 import StatusTag, { type TagTone } from '../../components/StatusTag'
 import type { Breakdown } from '../../types'
@@ -28,7 +28,7 @@ export default function Tables() {
     try {
       const [board, rows] = await Promise.all([
         api.admin.tables(),
-        adminApi.breakdown('tables', router.params.businessDayId),
+        api.admin.breakdown('tables', router.params.businessDayId),
       ])
       setItems(board.items)
       const map: Record<string, number> = {}

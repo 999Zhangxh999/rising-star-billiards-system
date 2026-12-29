@@ -30,7 +30,11 @@
   font-size: 24px;
 }
 .adm-mini-danger { background: #fde8e6; color: #a43b32; }
+.adm-mini-pause { background: #fff4e0; color: #9a5b10; }
+.adm-mini-warn { background: #e1f1ea; color: #12634e; }
+.adm-mini-busy { opacity: 0.5; }
 .adm-manage-hover { opacity: 0.72; }
+.adm-item-tags { display: flex; gap: 12px; flex-wrap: wrap; margin: 10px 0; }
 .adm-item {
   border-top: 1px solid #e8eee9;
   padding: 20px 0;
@@ -66,23 +70,6 @@
   min-height: 88px;
   line-height: 88px;
   margin: 18px 0 0;
-}
-.adm-blocked {
-  margin-top: 24px;
-  padding: 20px;
-  border-radius: 14px;
-  background: #f3f5f2;
-  border: 1px dashed #b8c9c1;
-}
-.adm-blocked-title { font-size: 26px; font-weight: 700; color: #5b7369; }
-.adm-blocked-desc { font-size: 24px; color: #5b7369; line-height: 1.6; margin: 10px 0; }
-.adm-blocked-btn {
-  background: #dbe3de;
-  color: #7a8d84;
-  font-size: 26px;
-  min-height: 88px;
-  line-height: 88px;
-  margin: 0;
 }
 .adm-links { padding: 6px 26px; }
 .adm-entry {

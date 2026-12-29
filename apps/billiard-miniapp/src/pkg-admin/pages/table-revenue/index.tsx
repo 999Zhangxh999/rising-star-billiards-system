@@ -3,7 +3,7 @@ import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Text, View } from '@tarojs/components'
 import type { Day, Overview, Table } from '@star/api'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import { formatDate, formatDuration, formatMoney } from '../../utils/money'
 import './index.css'
 
@@ -25,7 +25,7 @@ export default function TableRevenue() {
       setDayLabel(selected ? formatDate(selected.businessDate) : '当前或最近营业日')
       const [summary, breakdown] = await Promise.all([
         api.admin.overview(target),
-        adminApi.breakdown('tables', target),
+        api.admin.breakdown('tables', target),
       ])
       setOverview(summary)
       const map: Record<string, Table> = {}

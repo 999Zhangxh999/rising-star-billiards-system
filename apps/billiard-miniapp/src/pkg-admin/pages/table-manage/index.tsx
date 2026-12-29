@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Button, Input, Text, View } from '@tarojs/components'
+import type { Table, TableInput } from '@star/api'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import AdminTabs from '../../components/AdminTabs'
 import StatusTag, { type TagTone } from '../../components/StatusTag'
 import { tableStatusLabel } from '../../utils/money'
-import type { Table } from '../../types'
 import './index.css'
 
 function toneOf(status: Table['status']): TagTone {
@@ -19,6 +19,19 @@ function toneOf(status: Table['status']): TagTone {
 function parsePercent(value: string): number | null {
   const n = Number(value)
   return value.trim() !== '' && Number.isFinite(n) && n >= 0 && n <= 100 ? n : null
+}
+
+function changedFields(current: Table, draft: { code: string; type: string; mapX: string; mapY: string }): Partial<TableInput> {
+  const patch: Partial<TableInput> = {}
+  const code = draft.code.trim()
+  const type = draft.type.trim()
+  const mapX = parsePercent(draft.mapX)
+  const mapY = parsePercent(draft.mapY)
+  if (code !== current.code) patch.code = code
+  if (type !== current.type) patch.type = type
+  if (mapX !== null && mapX !== current.mapX) patch.mapX = mapX
+  if (mapY !== null && mapY !== current.mapY) patch.mapY = mapY
+  return patch
 }
 
 export default function TableManage() {
@@ -51,12 +64,13 @@ export default function TableManage() {
     }
     setBusy(true)
     try {
-      await adminApi.createTable({ code, type, mapX, mapY, enabled: true })
+      await api.admin.createTable({ code, type, mapX, mapY })
       setForm({ code: '', type: '星牌斯诺克', mapX: '50', mapY: '50' })
       setShowAdd(false)
       await load()
       Taro.showToast({ title: '球台已新增', icon: 'success' })
     } catch (error) {
+      await load()
       Taro.showToast({ title: describeError(error), icon: 'none' })
     } finally {
       setBusy(false)
@@ -68,35 +82,57 @@ export default function TableManage() {
     setEditForm({ code: t.code, type: t.type, mapX: String(t.mapX), mapY: String(t.mapY) })
   }
 
-  async function saveEdit() {
-    if (!editingId) return
-    const mapX = parsePercent(editForm.mapX)
-    const mapY = parsePercent(editForm.mapY)
+  async function saveEdit(t: Table) {
     const code = editForm.code.trim()
     const type = editForm.type.trim()
+    const mapX = parsePercent(editForm.mapX)
+    const mapY = parsePercent(editForm.mapY)
     if (!code || code.length > 16 || !type || type.length > 32 || mapX === null || mapY === null) {
       Taro.showToast({ title: '请检查编号、类型与 0-100 坐标', icon: 'none' })
       return
     }
+    const patch = changedFields(t, editForm)
+    if (Object.keys(patch).length === 0) {
+      Taro.showToast({ title: '资料未修改', icon: 'none' })
+      setEditingId(null)
+      return
+    }
     setBusy(true)
     try {
-      await adminApi.editTable(editingId, { code, type, mapX, mapY })
+      await api.admin.editTable(t.id, patch)
       setEditingId(null)
       await load()
       Taro.showToast({ title: '球台资料已保存', icon: 'success' })
     } catch (error) {
+      await load()
       Taro.showToast({ title: describeError(error), icon: 'none' })
     } finally {
       setBusy(false)
     }
   }
 
+  /** 暂停只控制线上预约，与整台停用互不覆盖。 */
+  async function toggleReservationPaused(t: Table) {
+    setBusy(true)
+    try {
+      await api.admin.setReservationPaused(t.id, !t.reservationPaused)
+      await load()
+      Taro.showToast({ title: t.reservationPaused ? '已恢复线上预约' : '已暂停线上预约', icon: 'success' })
+    } catch (error) {
+      await load()
+      Taro.showToast({ title: describeError(error), icon: 'none' })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  /** 整台停用同时禁止预约与开台；占用中返回 409 后刷新真实台态。 */
   async function toggleEnabled(t: Table) {
     setBusy(true)
     try {
-      await adminApi.setTableEnabled(t.id, !t.enabled)
+      await api.admin.setTableEnabled(t.id, !t.enabled)
       await load()
-      Taro.showToast({ title: t.enabled ? '已停用' : '已启用', icon: 'success' })
+      Taro.showToast({ title: t.enabled ? '已整台停用' : '已重新启用', icon: 'success' })
     } catch (error) {
       await load()
       Taro.showToast({ title: describeError(error), icon: 'none' })
@@ -108,7 +144,7 @@ export default function TableManage() {
   return <View className='adm-manage'>
     <View className='adm-manage-head'>
       <Text className='adm-manage-title'>管理</Text>
-      <Text className='adm-manage-note'>球台资料、押金与考勤 · 无开关台权限</Text>
+      <Text className='adm-manage-note'>球台资料、两个独立开关、押金与考勤</Text>
     </View>
 
     <View className='adm-card'>
@@ -143,8 +179,11 @@ export default function TableManage() {
             <Text className='adm-item-code'>{t.code} 号台 · {t.type}</Text>
             <StatusTag text={tableStatusLabel(t.status)} tone={toneOf(t.status)} />
           </View>
-          <View className='adm-item-meta'>
-            坐标 {t.mapX.toFixed(1)}% / {t.mapY.toFixed(1)}% · {t.reservationPaused ? '线上预约已暂停' : '线上预约正常'}
+          <View className='adm-item-meta'>坐标 {t.mapX.toFixed(1)}% / {t.mapY.toFixed(1)}%</View>
+          <View className='adm-item-tags'>
+            <StatusTag text={t.enabled ? '整台启用' : '整台停用'} tone={t.enabled ? 'success' : 'danger'} />
+            <StatusTag text={t.reservationPaused ? '线上预约已暂停' : '线上预约正常'}
+              tone={t.reservationPaused ? 'warn' : 'neutral'} />
           </View>
           {editingId === t.id ? <View className='adm-form'>
             <View className='adm-form-label'>编号</View>
@@ -162,25 +201,28 @@ export default function TableManage() {
               </View>
             </View>
             <View className='adm-item-actions'>
-              <Button size='mini' className='adm-form-btn' disabled={busy} onClick={() => void saveEdit()}>保存</Button>
+              <Button size='mini' className='adm-form-btn' disabled={busy} onClick={() => void saveEdit(t)}>保存</Button>
               <Button size='mini' className='adm-form-cancel' disabled={busy} onClick={() => setEditingId(null)}>取消</Button>
             </View>
           </View> : <View className='adm-item-actions'>
-            <View className='adm-mini-btn' hoverClass='adm-manage-hover' onClick={() => startEdit(t)}><Text>编辑资料</Text></View>
-            <View className={`adm-mini-btn ${t.enabled ? 'adm-mini-danger' : ''}`} hoverClass='adm-manage-hover'
-              onClick={() => void toggleEnabled(t)}>
+            <View className='adm-mini-btn' hoverClass='adm-manage-hover'
+              onClick={() => startEdit(t)}><Text>编辑资料</Text></View>
+            <View className={`adm-mini-btn ${t.reservationPaused ? 'adm-mini-warn' : 'adm-mini-pause'} ${busy ? 'adm-mini-busy' : ''}`}
+              hoverClass='adm-manage-hover'
+              onClick={() => { if (!busy) void toggleReservationPaused(t) }}>
+              <Text>{t.reservationPaused ? '恢复线上预约' : '暂停线上预约'}</Text>
+            </View>
+            <View className={`adm-mini-btn ${t.enabled ? 'adm-mini-danger' : ''} ${busy ? 'adm-mini-busy' : ''}`}
+              hoverClass='adm-manage-hover'
+              onClick={() => { if (!busy) void toggleEnabled(t) }}>
               <Text>{t.enabled ? '整台停用' : '重新启用'}</Text>
             </View>
           </View>}
-          <View className='adm-item-note'>{t.enabled ? '停用将禁止新预约与新开台；已有预约或占用中会被拦截。' : '重新启用会保留此前线上预约设置。'}</View>
+          <View className='adm-item-note'>
+            暂停线上预约只阻止新预约，空闲台仍可现场开台，已有预约保留；整台停用同时禁止预约与开台，占用中将被拦截，重新启用保留原预约设置。
+          </View>
         </View>
       ))}
-
-      <View className='adm-blocked'>
-        <View className='adm-blocked-title'>暂停线上预约（等待接口契约）</View>
-        <View className='adm-blocked-desc'>管理员侧「暂停线上预约」接口与字段尚未确认，暂不开放操作；整台停用保留已有预约设置不受影响。</View>
-        <Button size='mini' className='adm-blocked-btn' disabled>暂停线上预约 · 暂不可用</Button>
-      </View>
     </View>
 
     <View className='adm-card adm-links'>
@@ -193,6 +235,12 @@ export default function TableManage() {
           url: '/pkg-admin/pages/attendance/index' + (router.params.businessDayId ? `?businessDayId=${encodeURIComponent(router.params.businessDayId)}` : ''),
         })}>
         <Text>考勤记录</Text><Text className='adm-entry-arrow'>&gt;</Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-manage-hover'
+        onClick={() => void Taro.navigateTo({
+          url: '/pkg-admin/pages/corrections/index' + (router.params.businessDayId ? `?businessDayId=${encodeURIComponent(router.params.businessDayId)}` : ''),
+        })}>
+        <Text>日结更正记录</Text><Text className='adm-entry-arrow'>&gt;</Text>
       </View>
     </View>
 

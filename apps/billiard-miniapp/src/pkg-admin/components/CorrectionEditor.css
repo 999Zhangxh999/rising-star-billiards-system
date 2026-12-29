@@ -1,0 +1,53 @@
+.adm-correction {
+  margin-top: 18px;
+  padding: 20px;
+  border-radius: 14px;
+  background: #f5f8f5;
+  border: 1px solid #d9e7df;
+}
+.adm-correction-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.adm-correction-title { font-size: 28px; font-weight: 700; color: #123f35; }
+.adm-correction-origin { font-size: 25px; color: #5b7369; }
+.adm-correction-fields { display: flex; gap: 12px; margin-top: 14px; flex-wrap: wrap; }
+.adm-correction-field {
+  min-height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  border-radius: 12px;
+  background: #e8eee9;
+  color: #4b6359;
+  font-size: 25px;
+}
+.adm-correction-field-active { background: #12634e; color: #ffffff; }
+.adm-correction-field-disabled { opacity: 0.5; }
+.adm-correction-hover { opacity: 0.75; }
+.adm-correction-line { margin-top: 14px; }
+.adm-correction-label { display: block; font-size: 26px; color: #5b7369; margin-bottom: 8px; }
+.adm-correction-input {
+  background: #ffffff;
+  height: 88px;
+  padding: 0 16px;
+  border-radius: 10px;
+  font-size: 26px;
+  margin: 0;
+}
+.adm-correction-tip { font-size: 24px; color: #5b7369; line-height: 1.6; margin-top: 14px; }
+.adm-correction-actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+.adm-correction-submit {
+  background: #12634e;
+  color: #ffffff;
+  font-size: 25px;
+  min-height: 88px;
+  line-height: 88px;
+  margin: 0;
+}
+.adm-correction-cancel {
+  background: #e8eee9;
+  color: #4b6359;
+  font-size: 25px;
+  min-height: 88px;
+  line-height: 88px;
+  margin: 0;
+}

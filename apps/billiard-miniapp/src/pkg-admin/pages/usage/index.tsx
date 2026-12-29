@@ -3,7 +3,7 @@ import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
 import type { Day, Table } from '@star/api'
 import { api } from '../../../services/request'
-import { adminApi, describeError } from '../../api/admin'
+import { describeError } from '../../api/admin'
 import { formatDate, formatDuration } from '../../utils/money'
 import type { Breakdown } from '../../types'
 import './index.css'
@@ -28,7 +28,7 @@ export default function Usage() {
       setDays(dayPage.items)
       const target = day ?? dayId ?? dayPage.items[0]?.id
       setDayId(target)
-      const breakdown: Breakdown[] = await adminApi.breakdown('tables', target)
+      const breakdown: Breakdown[] = await api.admin.breakdown('tables', target)
       const map = new Map<string, Breakdown>()
       breakdown.forEach(b => map.set(b.key, b))
       setRows(board.items.map(table => ({

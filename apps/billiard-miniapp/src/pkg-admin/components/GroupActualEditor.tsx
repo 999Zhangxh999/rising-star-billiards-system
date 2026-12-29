@@ -8,14 +8,15 @@ import type { Amount } from '../types'
 import './GroupActualEditor.css'
 
 export default function GroupActualEditor({
-  orderId, faceAmount, actualAmount, onSaved,
+  orderId, faceAmount, actualAmount, open, onOpenChange, onSaved,
 }: {
   orderId: string
   faceAmount: Amount | null
   actualAmount: Amount | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
   onSaved: () => Promise<void> | void
 }) {
-  const [open, setOpen] = useState(false)
   const [draft, setDraft] = useState(actualAmount ?? '')
   const [reason, setReason] = useState('')
   const [busy, setBusy] = useState(false)
@@ -31,7 +32,7 @@ export default function GroupActualEditor({
       await api.admin.actual(orderId, amount, reason.trim() || undefined)
       setDraft(amount)
       setReason('')
-      setOpen(false)
+      onOpenChange(false)
       await onSaved()
       Taro.showToast({ title: '实收已保存', icon: 'success' })
     } catch (error) {
@@ -51,7 +52,7 @@ export default function GroupActualEditor({
     {!open ? (
       <View className='adm-editor-trigger' hoverClass='adm-editor-hover' onClick={() => {
         setDraft(actualAmount ?? '')
-        setOpen(true)
+        onOpenChange(true)
       }}>
         <Text>{actualAmount == null ? '补录实收' : '更正实收'}</Text>
       </View>
@@ -73,7 +74,7 @@ export default function GroupActualEditor({
         <Button size='mini' className='adm-editor-save' disabled={busy}
           onClick={() => void save(draft)}>保存实收</Button>
         <Button size='mini' className='adm-editor-cancel' disabled={busy}
-          onClick={() => setOpen(false)}>取消</Button>
+          onClick={() => onOpenChange(false)}>取消</Button>
       </View>
     </View>}
   </View>
