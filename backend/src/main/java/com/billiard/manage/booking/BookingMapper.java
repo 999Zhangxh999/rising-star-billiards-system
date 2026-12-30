@@ -14,8 +14,11 @@ interface BookingMapper {
     @Select("SELECT * FROM booking WHERE business_day_id=#{day} ORDER BY created_at DESC,id")
     List<Booking> list(String day);
 
-    @Select("SELECT COUNT(*) FROM booking WHERE active_customer=#{customer}")
+    @Select("SELECT COUNT(*) FROM booking WHERE holding_customer=#{customer}")
     int active(String customer);
+
+    @Select("SELECT * FROM booking WHERE customer_id=#{customer} ORDER BY created_at DESC,id")
+    List<Booking> history(String customer);
 
     @Insert("""
         INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,deposit_amount)

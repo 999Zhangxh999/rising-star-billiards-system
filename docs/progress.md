@@ -4,8 +4,8 @@
 
 | 检查 | 结果 |
 | --- | --- |
-| Spring Boot 构建 | Maven verify 通过，2 项上下文测试和 16 项业务测试通过 |
-| MySQL 8.0.46 | 独立临时库执行 Flyway 和 16 项业务测试，全部通过，验证后已清理 |
+| Spring Boot 构建 | Maven verify 通过，2 项上下文测试和 17 项业务测试通过 |
+| MySQL 8.0.46 | 独立临时库执行 Flyway 和 17 项业务测试，全部通过，验证后已清理 |
 | 前端 | TypeScript 检查、Vitest 6 项通过。此前 Vite 构建、Taro weapp 构建均通过。产物含顾客与老板分包 |
 | 浏览器联调 | Chrome 实测营业员登录、打卡、实时连接、预约到店、开台和关台。顾客及老板请求通过 HTTP 发起，验证模拟原路退款及实收 138.50 元 |
 | 本地环境 | H2 联调入口、健康检查、OpenAPI 可用。本地 Docker MySQL、Redis 已启动 |

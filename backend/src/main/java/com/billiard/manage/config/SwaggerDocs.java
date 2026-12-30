@@ -79,7 +79,7 @@ class SwaggerDocs {
             entry("amount", "金额（元）"), entry("actualAmount", "实际到账金额（元）"),
             entry("expectedAmount", "更正前的金额（元）"), entry("faceAmount", "团购表面金额（元）"),
             entry("field", "更正字段"), entry("reason", "操作原因"), entry("tableId", "球台 ID"),
-            entry("packageId", "团购套餐 ID"), entry("oldSystemOpened", "团购原系统开台确认"),
+            entry("packageId", "团购套餐 ID"), entry("oldSystemOpened", "旧客户端兼容字段，可省略"),
             entry("mapX", "横坐标百分比"), entry("mapY", "纵坐标百分比"),
             entry("fromTableId", "当前球台 ID"), entry("toTableId", "目标球台 ID"),
             entry("continueAsRegular", "团购到期自动转常规"), entry("minutes", "套餐时长，正整数分钟"),
@@ -110,7 +110,8 @@ class SwaggerDocs {
                 String key = op.getOperationId().replaceFirst("_\\d+$", "");
                 String summary = switch (key) {
                     case "close" -> path.contains("clock-out") ? "日结并下班 / Close day and clock out" : TITLES.get(key);
-                    case "history" -> path.endsWith("corrections") ? "查询更正审计 / Correction history" : "查询营业日 / Business days";
+                    case "history" -> path.endsWith("corrections") ? "查询更正审计 / Correction history"
+                            : path.endsWith("reservations") ? "我的预约历史 / My booking history" : "查询营业日 / Business days";
                     default -> TITLES.get(key);
                 };
                 if (summary != null) op.setSummary(summary);

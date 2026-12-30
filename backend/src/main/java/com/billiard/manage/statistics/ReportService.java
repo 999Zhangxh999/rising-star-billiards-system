@@ -22,7 +22,8 @@ public class ReportService {
                           BigDecimal groupActual, BigDecimal depositRevenue, BigDecimal totalActual,
                           long unconfirmedGroupCount, long orderCount, long occupiedCount, long activeBookingCount,
                           long pendingCorrections, LocalDateTime serverTime) {}
-    public record Breakdown(String key, long orderCount, BigDecimal faceAmount, BigDecimal actualAmount, long seconds) {}
+    public record Breakdown(String key, long orderCount, BigDecimal faceAmount, BigDecimal actualAmount,
+                            long seconds, BigDecimal regularActual, BigDecimal groupActual) {}
     private final OrderService orders;
     private final BookingService bookings;
     private final DayService days;
@@ -77,7 +78,7 @@ public class ReportService {
                 regular.add(group).add(deposit), rows.stream().filter(e -> e.type.equals("GROUP") && e.actualAmount == null).count(),
                 rows.stream().filter(e -> !e.type.equals("DEPOSIT")).count(),
                 live.stream().filter(t -> t.refId() != null).count(),
-                live.stream().filter(t -> t.status().equals("RESERVED")).count(),
+                live.stream().filter(t -> t.status().equals("RESERVED") && !t.pendingPayment()).count(),
                 rows.stream().filter(Entry::needsRevenueCorrection).count(), store.now());
     }
 
@@ -90,7 +91,7 @@ public class ReportService {
                 .entrySet().stream().map(kv -> {
                     var list = kv.getValue();
                     return new Breakdown(kv.getKey(), list.size(), sum(list, null, true), sum(list, null, false),
-                            list.stream().mapToLong(Entry::seconds).sum());
+                            list.stream().mapToLong(Entry::seconds).sum(), sum(list, "REGULAR", false), sum(list, "GROUP", false));
                 }).toList();
     }
 
@@ -114,7 +115,7 @@ public class ReportService {
         return seconds.entrySet().stream().map(entry -> {
             var billed = totals.getOrDefault(entry.getKey(), List.of());
             return new Breakdown(entry.getKey(), billed.size(), sum(billed, null, true),
-                    sum(billed, null, false), entry.getValue());
+                    sum(billed, null, false), entry.getValue(), sum(billed, "REGULAR", false), sum(billed, "GROUP", false));
         }).toList();
     }
 

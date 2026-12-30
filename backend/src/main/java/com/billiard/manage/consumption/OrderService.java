@@ -47,7 +47,6 @@ public class OrderService {
         String id = Store.id();
         Consumption order;
         if ("GROUP".equals(input.type)) {
-            validate(Boolean.TRUE.equals(input.oldSystemOpened), "GROUP_CONFIRMATION_REQUIRED", "请确认团购已在原系统开台");
             var offer = packages.available(input.packageId);
             var face = input.faceAmount == null ? offer.faceAmount() : Money.parse(input.faceAmount);
             order = new Consumption(id, day.id(), input.tableId, booking, input.type, offer.channel(),

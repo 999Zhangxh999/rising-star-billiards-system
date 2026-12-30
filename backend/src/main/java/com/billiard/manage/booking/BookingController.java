@@ -27,6 +27,11 @@ class BookingController {
         return store.write(p.getName(), input, () -> bookings.create(p.getName(), input.tableId, input.name));
     }
 
+    @GetMapping("/customer/reservations")
+    Api<?> history(Principal p, @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
+        return Api.ok(bookings.history(p.getName(), page, size));
+    }
+
     @GetMapping("/customer/reservations/{id}")
     Api<?> detail(Principal p, @PathVariable String id) {
         return Api.ok(bookings.detail(p.getName(), id));

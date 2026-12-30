@@ -54,7 +54,7 @@ await api.staff.editPackage(offer.id, { enabled: false }) // 停用
 
 套餐写入返回 Offer。渠道取 MEITUAN、DOUYIN、OTHER。名称 1–64 字，minutes 为正整数分钟，金额为元的字符串，最多两位小数。新建默认启用，修改只传变化字段，恢复传 enabled 为 true。修改后刷新开台选择列表和管理列表。
 
-已开单保留原套餐的渠道、名称、分钟数、表面金额和到期时间。开台时继续使用已有的 `oldSystemOpened: true` 确认和可编辑的 faceAmount。购买和核销由门店在外部平台完成，老板仅维护到账金额。
+已开单保留原套餐的渠道、名称、分钟数、表面金额和到期时间。开台直接选择套餐及可编辑的 faceAmount，oldSystemOpened 可省略。购买和核销由门店在外部平台完成，老板仅维护到账金额。
 
 ## 5. 页面错误处理
 

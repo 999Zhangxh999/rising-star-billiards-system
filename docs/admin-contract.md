@@ -12,7 +12,7 @@
 | 整台停用或启用 | `admin.setTableEnabled(id, false)` | 同一 PATCH，仅传 `enabled`，true 重新启用 |
 | 修改资料 | `admin.editTable(id, {code:'13'})` | 同一 PATCH，仅提交变化的字段。所有球台写入返回 Table |
 
-- 暂停开关读取 `reservationPaused`。老板无需打卡，在岗营业员仍用原有员工端接口。暂停只阻止新的线上预约，空闲台可现场开常规或团购。已有 ACTIVE 到店开台、取消及到期规则不变。待支付不占台，支付确认时仍暂停或停用则 PAY_CONFLICT 并原路退款。
+- 暂停开关读取 `reservationPaused`。老板无需打卡，在岗营业员仍用原有员工端接口。暂停只阻止新的线上预约，空闲台可现场开常规或团购。已有 ACTIVE 到店开台、取消及到期规则不变。待支付锁台最多 5 分钟，支付确认时仍暂停或停用则 PAY_CONFLICT 并原路退款。
 - 整台停用同时禁止预约和开台。RESERVED、IN_USE_REGULAR、IN_USE_GROUP 均拒绝停用，返回 409 TABLE_NOT_AVAILABLE，整次更新回滚。仅改 enabled 保留原暂停设置。停用再启用后，原先暂停的台仍暂停。
 - `canReserve` 是只读计算结果，受营业日和预约窗口、启停、占用、暂停以及顾客本人已有预约影响。不可用它反推暂停状态。写成功后刷新台态，409 也要重新拉取。传 `canReserve` 会收到 400。
 
@@ -59,5 +59,5 @@ const history = await admin.corrections({
 
 - 统计与考勤通过查询参数传 businessDayId，缺省为当前或最近营业日。历史页始终显式传 ID。分页默认 1/20，每页最多 100。
 - Breakdown 含 key、orderCount、faceAmount、actualAmount、seconds。共享 `channelLabels` 提供 REGULAR 常规消费、MEITUAN 美团、DOUYIN 抖音、OTHER 其他、DEPOSIT 超时押金。其他套餐渠道保留原 key，显示时可用 `channelLabels[key] ?? key`。只返回有记录的分组。
-- DEPOSIT 只汇总手工登记的超时扣留收入，含登记后调为零的记录，时长和表面金额为零。未登记的押金支付、超时与退款不会自动入账。按台汇总和看板消费单数均排除押金。团购表面金额单列，未确认实收不计入收入。
+- DEPOSIT 只汇总自动登记的超时扣留收入，含登记后调为零的记录，时长和表面金额为零。押金支付不计营收，超时自动入账，成功退款自动冲减。按台汇总和看板消费单数均排除押金。团购表面金额单列，未确认实收不计入收入。
 - GET 不带幂等键。写操作由共享层生成 UUID 放入 `Idempotency-Key`，令牌刷新会沿用。需要手动重试时，在首次提交前生成并保留 key，作为上述写方法的最后一个参数传入。同一账号、同一请求重试复用，成功回执约保留 24 小时。修改内容或新操作换新键，同键换路径或内容返回 409 IDEMPOTENCY_KEY_REUSED。

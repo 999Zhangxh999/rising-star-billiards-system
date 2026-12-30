@@ -34,6 +34,7 @@ export function createApi(transport: Transport) {
     customer: {
       tables: () => call<Board>('/customer/tables'),
       reserve: (tableId: string, name?: string) => post<Booking>('/customer/reservations', { tableId, name }),
+      history: (params?: Filters) => call<Page<Booking>>('/customer/reservations' + query(params)),
       detail: (id: string) => call<Booking>('/customer/reservations/' + id),
       cancel: (id: string) => post<Booking>('/customer/reservations/' + id + '/cancel'),
       simulate: (paymentNo: string) => post<Booking>('/dev/payments/' + paymentNo + '/simulate-success'),

@@ -17,6 +17,7 @@ export interface Table {
   status: 'FREE' | 'RESERVED' | 'IN_USE_REGULAR' | 'IN_USE_GROUP' | 'DISABLED'
   canReserve: boolean
   reservationPaused: boolean
+  pendingPayment: boolean
   refId: string | null
 }
 export type Board = { items: Table[]; serverTime: Timestamp; accepting: boolean; depositAmount: Amount }
@@ -51,7 +52,7 @@ export type OfferInput = {
   enabled?: boolean
 }
 export type Offer = { id: string; name: string; minutes: number; channel: string; faceAmount: Amount; enabled: boolean }
-export type GroupInput = { tableId: string; packageId: string; faceAmount: Amount; oldSystemOpened: true }
+export type GroupInput = { tableId: string; packageId: string; faceAmount: Amount; oldSystemOpened?: boolean }
 export type Arrival = { tableId: string; type: 'REGULAR' } | (GroupInput & { type: 'GROUP' })
 export interface Order {
   businessDayId: string
@@ -103,6 +104,8 @@ export type Attendance = {
   clockOutAt: Timestamp | null
 }
 export type Breakdown = {
+  regularActual: Amount
+  groupActual: Amount
   key: string
   orderCount: number
   faceAmount: Amount

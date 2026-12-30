@@ -8,7 +8,7 @@ import org.springframework.stereotype.Service;
 @Service
 public class TableService {
     public record Row(String id, String code, String type, double mapX, double mapY, boolean enabled,
-                      boolean reservationPaused, String kind, String refId) {
+                      boolean reservationPaused, String kind, String refId, boolean pendingPayment) {
         public boolean free() {
             return enabled && kind == null;
         }
@@ -26,7 +26,7 @@ public class TableService {
     }
     public record Edit(String code, String type, Double mapX, Double mapY, Boolean enabled, Boolean reservationPaused) {}
     public record View(String id, String code, String type, double mapX, double mapY, boolean enabled,
-                       boolean reservationPaused, String status, boolean canReserve, String refId) {}
+                       boolean reservationPaused, String status, boolean canReserve, String refId, boolean pendingPayment) {}
     private final TableMapper mapper;
     private final Store store;
 
@@ -45,7 +45,7 @@ public class TableService {
 
     public View view(Row t, boolean windowOpen, boolean customer) {
         return new View(t.id, t.code, t.type, t.mapX, t.mapY, t.enabled, t.reservationPaused,
-                t.status(), windowOpen && t.free() && !t.reservationPaused, customer ? null : t.refId);
+                t.status(), windowOpen && t.free() && !t.reservationPaused, customer ? null : t.refId, t.pendingPayment);
     }
 
     public void requireEmpty() {
@@ -63,11 +63,11 @@ public class TableService {
     }
 
     public Row save(String actor, String id, Edit input) {
-        Row old = id == null ? new Row(Store.id(), "", "", -1, -1, true, false, null, null) : get(id);
+        Row old = id == null ? new Row(Store.id(), "", "", -1, -1, true, false, null, null, false) : get(id);
         var row = new Row(old.id, input.code == null ? old.code : input.code.trim(),
                 input.type == null ? old.type : input.type.trim(), input.mapX == null ? old.mapX : input.mapX,
                 input.mapY == null ? old.mapY : input.mapY, input.enabled == null ? old.enabled : input.enabled,
-                input.reservationPaused == null ? old.reservationPaused : input.reservationPaused, old.kind, old.refId);
+                input.reservationPaused == null ? old.reservationPaused : input.reservationPaused, old.kind, old.refId, old.pendingPayment);
         validate(!row.code.isEmpty() && row.code.length() <= 16 && !row.type.isEmpty() && row.type.length() <= 32
                 && row.mapX >= 0 && row.mapX <= 100 && row.mapY >= 0 && row.mapY <= 100,
                 "TABLE_INVALID", "请检查球台编号、类型和百分比坐标");

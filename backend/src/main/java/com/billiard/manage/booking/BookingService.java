@@ -59,6 +59,11 @@ public class BookingService {
         return view(own(id, customer), false);
     }
 
+    public Page<Detail> history(String customer, int page, int size) {
+        var slice = Page.of(mapper.history(customer), page, size);
+        return new Page<>(slice.items().stream().map(b -> view(b, false)).toList(), slice.total(), page, size);
+    }
+
     private Detail view(Booking b, boolean staff) {
         var p = payments.find(b.id());
         String phone = auth.customer(b.customerId()).phone();
@@ -82,7 +87,7 @@ public class BookingService {
     }
 
     public Page<Detail> queue(String day, Booking.Status status, int page, int size) {
-        var rows = records(day).stream().filter(b -> status == null ? b.status() != WAIT_PAY && b.status() != PAY_CLOSED
+        var rows = records(day).stream().filter(b -> status == null ? b.status() != PAY_CLOSED
                 : b.status() == status).toList();
         var slice = Page.of(rows, page, size);
         return new Page<>(slice.items().stream().map(b -> view(b, true)).toList(), slice.total(), page, size);
@@ -107,7 +112,8 @@ public class BookingService {
         String contact = name == null ? auth.customer(customer).nickname() : name.trim();
         validate(contact.length() <= 64, "NAME_INVALID", "姓名最多 64 字");
         var b = new Booking(Store.id(), day.id(), tableId, customer, contact, WAIT_PAY, now,
-                day.cap(now.plusMinutes(15)), null, null, store.deposit(), null);
+                day.cap(now.plusMinutes(5)), null, null, store.deposit(), null);
+        tables.take(tableId, "BOOKING", b.id());
         mapper.create(b);
         payments.create(b.id(), b.depositAmount());
         return view(b, false);
@@ -122,12 +128,12 @@ public class BookingService {
         var day = days.current();
         if (day == null || !day.id().equals(b.businessDayId()) || !day.accepts(store.now())
                 || !paid.isBefore(b.payDeadline()) || b.status() == PAY_CLOSED
-                || !table.free() || table.reservationPaused() || mapper.active(customer) != 0) {
+                || !b.id().equals(table.refId()) || table.reservationPaused() || !table.enabled()) {
+            if (b.status() == WAIT_PAY) tables.release(b.tableId(), b.id());
             transition(b, PAY_CONFLICT, null);
             payments.refund(b.id(), "PAY_CONFLICT", "system");
         } else {
             var deadline = day.cap(paid.plusMinutes(30));
-            tables.take(b.tableId(), "BOOKING", b.id());
             transition(b, ACTIVE, deadline);
             events.publishEvent(new Created(b.id(), b.tableId(), table.code(), deadline));
         }
@@ -136,6 +142,10 @@ public class BookingService {
 
     public Detail cancel(String customer, String id) {
         var b = own(id, customer);
+        if (b.status() == WAIT_PAY) {
+            closePending(b);
+            return detail(customer, id);
+        }
         check(b.validAt(store.now()), "BOOKING_EXPIRED", "预约不在有效期内");
         transition(b, CANCELLED, null);
         tables.release(b.tableId(), id);
@@ -165,7 +175,12 @@ public class BookingService {
         var b = current(staff, id);
         check(b.status() == FULFILLED_LATE, "LATE_REFUND_FORBIDDEN", "仅已通融开台的预约可退款");
         payments.refund(id, "LATE", staff);
-        return view(b, true);
+        if (refunded(id) && (b.depositRevenue() == null || b.depositRevenue().signum() != 0)) {
+            var zero = BigDecimal.ZERO.setScale(2);
+            mapper.revenue(id, zero);
+            store.audit("system", "DEPOSIT_REVENUE", id, b.depositRevenue(), zero, "押金退款成功自动冲减");
+        }
+        return view(find(id), true);
     }
 
     public Detail revenue(String staff, String id, String input, String reason) {
@@ -208,6 +223,8 @@ public class BookingService {
                 transition(b, TIMED_OUT, null);
                 tables.release(b.tableId(), b.id());
                 store.audit("system", "TIMED_OUT", b.id(), null, b.depositAmount(), null);
+                mapper.revenue(b.id(), b.depositAmount());
+                store.audit("system", "DEPOSIT_REVENUE", b.id(), null, b.depositAmount(), "预约超时自动入账");
             }
         }
     }
@@ -218,6 +235,7 @@ public class BookingService {
 
     private void closePending(Booking b) {
         transition(b, PAY_CLOSED, null);
+        tables.release(b.tableId(), b.id());
         payments.close(b.id());
     }
 
