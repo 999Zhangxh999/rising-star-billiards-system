@@ -38,6 +38,7 @@ class SecurityConfig {
                 .authorizeHttpRequests(c -> c
                         .requestMatchers("/actuator/health", "/swagger-ui/**", "/swagger-ui.html", "/v3/api-docs/**",
                                 "/ws/staff", "/api/v1/auth/login", "/api/v1/auth/wx-login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/dev/integration").permitAll()
                         .requestMatchers("/api/v1/auth/ws-ticket").hasRole("STAFF")
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/customer/**", "/api/v1/dev/**").hasRole("CUSTOMER")

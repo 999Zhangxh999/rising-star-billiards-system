@@ -236,6 +236,36 @@ class StoreFlowTest {
     }
 
     @Test
+    void customerPortalCounterAndOwnerShareOneLedger() throws Exception {
+        var day = post(staff, CLOCK_IN, Map.of()).get("id").asText();
+        var table = get(first, "/customer/tables/03");
+        assertThat(table.path("canReserve").asBoolean()).isTrue();
+        var pending = reserve(first, "03");
+        var id = pending.get("bookingId").asText();
+        assertThat(get(first, "/customer/home").at("/active/bookingId").asText()).isEqualTo(id);
+        assertThat(get(second, "/customer/tables/03").path("pendingPayment").asBoolean()).isTrue();
+        assertThat(get(boss, "/admin/reservations?businessDayId=" + day).at("/items/0/status").asText())
+                .isEqualTo("WAIT_PAY");
+        assertThat(pay(first, pending).path("status").asText()).isEqualTo("ACTIVE");
+        assertThat(get(staff, "/staff/reservations?status=ACTIVE").at("/items/0/bookingId").asText()).isEqualTo(id);
+        var opened = post(staff, QUEUE + id + "/open-session",
+                Map.of("type", "REGULAR", "tableId", table.get("id").asText()));
+        assertThat(get(first, RESERVE + "/" + id).path("refundStatus").asText()).isEqualTo("SUCCESS");
+        assertThat(get(second, "/customer/tables/03").path("state").asText()).isEqualTo("OCCUPIED");
+        post(staff, ORDER + opened.get("consumptionOrderId").asText() + "/close", Map.of("actualAmount", "138.50"));
+        assertThat(get(first, "/customer/tables/03").path("state").asText()).isEqualTo("FREE");
+        assertThat(get(boss, "/admin/overview?businessDayId=" + day).path("totalActual").asText()).isEqualTo("138.50");
+        assertThat(db.queryForObject("""
+                SELECT COUNT(*) FROM booking b
+                JOIN payment_order p ON p.booking_id=b.id
+                JOIN refund_order r ON r.booking_id=b.id AND r.payment_no=p.payment_no
+                JOIN consumption_order o ON o.booking_id=b.id AND o.business_day_id=b.business_day_id
+                WHERE b.id=? AND b.status='FULFILLED' AND p.paid_at IS NOT NULL
+                  AND p.amount=r.amount AND r.status='SUCCESS' AND o.actual_amount=138.50 AND o.ended_at IS NOT NULL
+                """, Integer.class, id)).isOne();
+    }
+
+    @Test
     void privacyAuthorizationAndSuccessfulArrival() throws Exception {
         call(boss,"POST",ORDER+"regular",Map.of("tableId","1"),403);
         call(staff,"GET","/admin/overview",Map.of(),403);

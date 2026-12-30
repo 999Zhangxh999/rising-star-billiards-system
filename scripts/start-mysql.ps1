@@ -9,16 +9,20 @@ try {
     }
     if (!(Test-Path -LiteralPath '.env.local')) { & ./scripts/init-dev.ps1 }
     $config = @{}
+    $mysqlPort = 13306
     foreach ($line in Get-Content -LiteralPath '.env.local') {
+        if ($line -match '^STAR_MYSQL_PORT=(\d{1,5})$') { $mysqlPort = [int]$Matches[1] }
         if ($line -match '^(DB_PASSWORD|REDIS_PASSWORD|JWT_SECRET|STAFF_PASSWORD|ADMIN_PASSWORD)=(.+)$') {
             $config[$Matches[1]] = $Matches[2]
         }
     }
     if ($config.Count -ne 5) { throw 'Missing credentials in .env.local. See scripts/init-dev.ps1.' }
+    if ($mysqlPort -lt 1 -or $mysqlPort -gt 65535) { throw 'Invalid STAR_MYSQL_PORT in .env.local' }
+    $config['STAR_MYSQL_PORT'] = [string]$mysqlPort
     $config['SERVER_PORT'] = "$Port"
     $config['SERVER_ADDRESS'] = '127.0.0.1'
     $config['SPRING_PROFILES_ACTIVE'] = 'dev'
-    $config['SPRING_DATASOURCE_URL'] = 'jdbc:mysql://127.0.0.1:13306/rising_star?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED'
+    $config['SPRING_DATASOURCE_URL'] = "jdbc:mysql://127.0.0.1:$mysqlPort/rising_star?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED"
     $config['SPRING_DATASOURCE_USERNAME'] = 'rising_star'
     $config['SPRING_DATASOURCE_PASSWORD'] = $config['DB_PASSWORD']
     $config['SPRING_DATA_REDIS_HOST'] = '127.0.0.1'

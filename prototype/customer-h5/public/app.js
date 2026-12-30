@@ -2,11 +2,11 @@
 /*
  * 明日之星台球俱乐部 · 顾客端 1:1 复刻页面
  * 视觉层：按 84 屏原型逐屏导出的底图（/assets/bg）+ 文字坐标（/assets/layout），每屏一次的模板渲染
- * 业务层：全部调用真实后端 /api/v1（登录、首页、地图、球台详情、预约、支付演示、票根、申诉、dev 拨钟）
+ * 业务层：全部调用真实后端 /api/v1（登录、首页、地图、球台详情、预约、支付演示、票根、申诉）
  */
 (function () {
   const API = '/api/v1';
-  const ASSET_V = '?v=r7';   // 底图/布局/撕票素材版本号，改图后强制刷新缓存
+  const ASSET_V = '?v=r8';   // 底图/布局素材版本号，改图后强制刷新缓存
   const bgEl = document.getElementById('bg');
   const textsEl = document.getElementById('texts');
   const extraEl = document.getElementById('extra');
@@ -16,7 +16,7 @@
   const wrapEl = document.getElementById('phoneWrap');
   const fxEl = document.getElementById('fx');
 
-  const app = { route: null, params: {}, stack: [], busy: false, token: null, account: localStorage.getItem('rs_acct') || '1234', user: null, skew: 0, home: null, stageH: 844, striking: false, tearTrigger: null, tabMeta: null, homeFx: null };
+  const app = { route: null, params: {}, stack: [], busy: false, token: null, account: localStorage.getItem('rs_acct') || '1234', user: null, skew: 0, home: null, stageH: 844, striking: false, tabMeta: null, homeFx: null };
   const layoutCache = {};
   let timers = [];
   let toastTimer = null;
@@ -71,7 +71,10 @@
     const headers = {};
     if (app.token) headers['authorization'] = 'Bearer ' + app.token;
     if (body !== undefined) headers['content-type'] = 'application/json';
-    if (opts.idem) headers['idempotency-key'] = uuid();
+    if (opts.idem || (method !== 'GET' && !path.startsWith('/auth/'))) {
+      opts.key ||= uuid();
+      headers['idempotency-key'] = opts.key;
+    }
     let res;
     try {
       res = await fetch(API + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -95,8 +98,8 @@
   }
 
   async function login(code) {
-    app.account = code; localStorage.setItem('rs_acct', code);
     const d = await api('POST', '/auth/wx-login', { code }, { retry: true });
+    app.account = code; localStorage.setItem('rs_acct', code);
     app.token = d.accessToken; app.user = d.user; syncClock(d);
     document.querySelectorAll('#devbar [data-acct]').forEach((b) => b.classList.toggle('on', b.dataset.acct === code));
   }
@@ -131,8 +134,7 @@
     textsEl.innerHTML = ''; extraEl.innerHTML = ''; hitsEl.innerHTML = ''; fxEl.innerHTML = '';
     bgEl.style.clipPath = ''; bgEl.style.webkitClipPath = '';
     phoneEl.style.background = '';
-    app.striking = false; app.tearTrigger = null;
-    if (app._tearCleanup) { try { app._tearCleanup(); } catch (e) { /* ignore */ } app._tearCleanup = null; }
+    app.striking = false;
     toastEl.classList.add('hidden');
   }
   function setBg(name) {
@@ -168,6 +170,12 @@
     const el = document.createElement('div');
     el.className = 't';
     el.textContent = r.t == null ? '' : r.t;
+    if (r.t === '19:38') {
+      const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+      const tick = () => { el.textContent = clock.format(serverNow()); };
+      tick();
+      timers.push(setInterval(tick, 10000));
+    }
     el.style.left = r.x + 'px';
     el.style.top = (r.y - 1) + 'px';
     el.style.fontSize = r.s + 'px';
@@ -200,8 +208,7 @@
     setStageH(opts.h || 844);
     textsEl.innerHTML = ''; hitsEl.innerHTML = ''; extraEl.innerHTML = ''; fxEl.innerHTML = '';
     timers.forEach((t) => clearInterval(t)); timers = [];
-    app.tearTrigger = null;
-    if (app._tearCleanup) { try { app._tearCleanup(); } catch (e) { /* ignore */ } app._tearCleanup = null; }
+
     if (opts.tab) rows = rows.filter((r) => !(r.y > 755 && (r.t === '首页' || r.t === '我的')));
     rows.forEach(addText);
     if (opts.tab) renderTabBar(extraEl, opts.tab);
@@ -222,24 +229,7 @@
   function drop(rows, fn) { return rows.filter((r) => !fn(r)); }
 
   /* ------------------------------------------------------------------ 展示口径（对齐 PDF 文案） */
-  function pdfType(t) {
-    const code = t && (t.typeCode || t.type_code);
-    switch (code) {
-      case 'XINGPAI_SNOKER': return '星牌斯诺克';
-      case 'LIANPU_SNOKER': return '脸谱斯诺克';
-      case 'JINTUI': return '金腿斯诺克';
-      case 'YINTUI': return '银腿斯诺克';
-      case 'PUTAI': return '普台 · 中式八球';
-      case 'MAHJONG': return '麻将';
-      default: break;
-    }
-    const label = t && t.typeLabel;
-    if (label === '麻将') return '麻将';
-    if (label === '金腿中式八球') return '金腿斯诺克';
-    if (label === '银腿中式八球') return '银腿斯诺克';
-    if (label === '普台中式八球') return '普台 · 中式八球';
-    return label || '斯诺克';
-  }
+  function pdfType(t) { return t.typeLabel || '球台'; }
   function shortKind(t) {
     const k = t && t.ballKind;
     if (k === 'SNOOKER') return '斯诺克';
@@ -399,374 +389,6 @@
     });
   }
 
-  /* ---------- 验券撕票动效 ---------- */
-  const TEAR_CFG = {
-    my_ticket: {
-      mode: 'line', bg: '/assets/bg/my_ticket.jpg' + ASSET_V, plate: '/assets/bg/my_ticket_plate.jpg' + ASSET_V,
-      x0: 27.4, x1: 362.6, yTear: 517.8, yBot: 673.6, textTop: 520,
-      zone: [14, 470, 362, 212], hintY: 684.5,
-      hint: '沿虚线划一下 · 模拟到店验券撕票'
-    },
-    ticket_tocome: {
-      mode: 'quad', bg: '/assets/bg/ticket_tocome.jpg' + ASSET_V, plate: '/assets/bg/ticket_tocome_plate.jpg' + ASSET_V,
-      quad: [[17.2, 521.2], [358.3, 545.6], [341.6, 702.2], [18.3, 673.6]],
-      textTop: 526, zone: [6, 512, 372, 204], hintY: 722,
-      hint: '按住票根划一下 · 模拟验券撕下'
-    }
-  };
-  function hash01(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
-  function tooth(x, amp, seed) {
-    if (amp <= 0.005) return 0;
-    const L = 9.8;
-    const u = x / L, k = Math.floor(u), f = u - k;
-    const h = hash01(k + (seed || 0) * 17), h2 = hash01(k * 1.7 + 5 + (seed || 0) * 31);
-    const peak = 0.55 + 0.75 * h2, skew = 0.58 + 0.22 * h;
-    const v = f < skew ? (f / skew) : (1 - (f - skew) / (1 - skew));
-    return amp * peak * (k % 2 === 0 ? 1 : -0.8) * v;
-  }
-  function polyStr(pts) { return 'polygon(' + pts.map((p) => p[0].toFixed(1) + 'px ' + p[1].toFixed(1) + 'px').join(',') + ')'; }
-
-  function setupTear(t, tplName) {
-    const cfg = TEAR_CFG[tplName]; if (!cfg) return;
-    const tail = t.phoneLast4 || '';
-    const pre = new Image(); pre.src = cfg.plate;
-    const st = { built: false, cfg, t, tplName, done: false, detaching: false, dragging: false, p: 0, side: 1, moved: 0 };
-
-    // 提示层
-    const hint = document.createElement('div'); hint.className = 'tearHint';
-    hint.style.top = cfg.hintY + 'px';
-    hint.innerHTML = '<b>✧</b> ' + cfg.hint + ' <b>✧</b>';
-    fxEl.appendChild(hint);
-
-    // 触摸/鼠标热区
-    const z = cfg.zone;
-    const catcher = document.createElement('div'); catcher.className = 'tearCatch';
-    catcher.style.left = z[0] + 'px'; catcher.style.top = z[1] + 'px'; catcher.style.width = z[2] + 'px'; catcher.style.height = z[3] + 'px';
-    fxEl.appendChild(catcher);
-
-    let layer, plate, top, rest, stubLayer, stubPiece, stubSvg, stubLine, spark, movedTexts = [], digitOrig = null, split = null, restBackup = [];
-    let crackX = 0;
-
-    function phoneXY(ev) {
-      const r = phoneEl.getBoundingClientRect(); const s = r.width / 390;
-      return { x: (ev.clientX - r.left) / s, y: (ev.clientY - r.top) / s };
-    }
-    function lineY(x) {
-      const edge = Math.max(0, Math.min(1, (x - cfg.x0) / 5, (cfg.x1 - x) / 5));
-      return cfg.yTear + tooth(x, 3.3 * edge, 1);
-    }
-    function movedNode(n) { movedTexts.push(n); }
-
-    function build() {
-      if (st.built) return;
-      st.built = true;
-      layer = document.createElement('div'); layer.className = 'tearLayer';
-      fxEl.insertBefore(layer, hint);   // 先进文档，后面对文字量尺寸(offsetWidth/Left)才准
-      plate = document.createElement('div'); plate.className = 'tearPlate'; plate.style.backgroundImage = 'url(' + cfg.plate + ')';
-      layer.appendChild(plate);
-
-      // 票面文字分流：上半部→top(随撕口裁切)；票根下半部→stubPiece(随手指撕下)；票根外页脚→plate(常驻不裁)
-      const yBot = cfg.mode === 'line' ? cfg.yBot : 702.2;
-      const allTxt = [...textsEl.querySelectorAll('.t')];
-      const yOf = (e) => parseFloat(e.style.top) + 1;
-      const txtsLow = allTxt.filter((e) => yOf(e) > cfg.textTop && yOf(e) <= yBot);
-      const txtsHigh = allTxt.filter((e) => yOf(e) <= cfg.textTop);
-      const txtsFoot = allTxt.filter((e) => yOf(e) > yBot);
-      if (cfg.mode === 'line') {
-        top = document.createElement('div'); top.className = 'tearTop'; top.style.backgroundImage = 'url(' + cfg.bg + ')'; layer.appendChild(top);
-        rest = document.createElement('div'); rest.className = 'tearRest'; rest.style.backgroundImage = 'url(' + cfg.bg + ')'; layer.appendChild(rest);
-        txtsLow.forEach((el) => rest.appendChild(el.cloneNode(true)));   // 未撕下的下半票静态文字副本
-      } else {
-        top = document.createElement('div'); top.className = 'tearTop'; top.style.backgroundImage = 'url(' + cfg.bg + ')';
-        top.style.clipPath = polyStr([[0, 0], [390, 0], [390, 547.9], [358.3, 545.6], [17.2, 521.2], [0, 520.0]]);
-        layer.appendChild(top);
-      }
-      txtsHigh.forEach((el) => { top.appendChild(el); movedTexts.push(el); });
-      txtsFoot.forEach((el) => { plate.appendChild(el); movedTexts.push(el); });
-      stubLayer = document.createElement('div'); stubLayer.className = 'stubLayer'; layer.appendChild(stubLayer);
-      stubPiece = document.createElement('div'); stubPiece.className = 'stubPiece'; stubLayer.appendChild(stubPiece);
-      const bgImg = document.createElement('div'); bgImg.className = 'stubBgImg'; bgImg.style.backgroundImage = 'url(' + cfg.bg + ')'; stubPiece.appendChild(bgImg);
-      stubSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); stubSvg.setAttribute('class', 'tearSvg'); stubSvg.setAttribute('viewBox', '0 0 390 844');
-      stubLine = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
-      stubLine.setAttribute('fill', 'none'); stubLine.setAttribute('stroke', 'rgba(255,248,232,.92)'); stubLine.setAttribute('stroke-width', '1.25'); stubLine.setAttribute('stroke-linejoin', 'round');
-      stubSvg.appendChild(stubLine); stubPiece.appendChild(stubSvg);
-      if (cfg.mode === 'quad') stubPiece.style.clipPath = polyStr(cfg.quad);
-
-      // 移动文字（保持绝对定位原点一致）
-      txtsLow.forEach((el) => { stubPiece.appendChild(el); movedTexts.push(el); });
-      // 撕掉后需要隐藏/还原的容器
-      split = splitDigits(tail);
-      // 火花
-      spark = document.createElement('div'); spark.className = 'tearSpark'; layer.appendChild(spark);
-      // 把热区提到最上（仍位于 fx 内）
-      layer.appendChild(catcher);
-      if (cfg.mode === 'line') updateLine(0);
-    }
-
-    function splitDigits(tailText) {
-      if (!tailText) return null;
-      const el = [...stubPiece.querySelectorAll('.t')].find((e) => e.textContent === tailText && parseFloat(e.style.fontSize) >= 30);
-      if (!el) return null;
-      const w = el.offsetWidth, h = el.offsetHeight, left = el.offsetLeft, ttop = el.offsetTop;
-      const rotT = el.style.transform || 'none', rotO = el.style.transformOrigin || '0px 0px';
-      const cx = w * 0.58, N = 10, pts = [];
-      for (let i = 0; i <= N; i++) {
-        const y = h * i / N;
-        const off = (i === 0 || i === N) ? 0 : (i % 2 ? 1 : -1) * (1.7 + hash01(i * 3.1) * 3.2);
-        pts.push([Math.max(0.5, Math.min(w - 0.5, cx + off)), y]);
-      }
-      const mk = (poly, isLeft) => {
-        const wrap = document.createElement('div'); wrap.className = 'dSplit';
-        wrap.style.left = left + 'px'; wrap.style.top = ttop + 'px'; wrap.style.width = w + 'px'; wrap.style.height = h + 'px';
-        wrap.style.clipPath = polyStr(poly);
-        wrap.style.transformOrigin = cx.toFixed(1) + 'px ' + (h / 2).toFixed(1) + 'px';
-        const c = el.cloneNode(true); c.style.left = '0px'; c.style.top = '0px'; c.style.transform = rotT; c.style.transformOrigin = rotO;
-        wrap.appendChild(c);
-        stubPiece.insertBefore(wrap, el);
-        return wrap;
-      };
-      const wrapL = mk([[0, 0], ...pts, [0, h]], true);
-      const wrapR = mk([[w, 0], [w, h], ...pts.slice().reverse()], false);
-      el.remove();
-      digitOrig = el;
-      crackX = left + cx;
-      return { wrapL, wrapR };
-    }
-    function applySplit(amt) {
-      if (!split) return;
-      const a = Math.max(0, Math.min(1, amt));
-      split.wrapL.style.transform = 'translate(' + (-2.4 * a).toFixed(2) + 'px,' + (1.2 * a).toFixed(2) + 'px) rotate(' + (-1.7 * a).toFixed(2) + 'deg)';
-      split.wrapR.style.transform = 'translate(' + (2.4 * a).toFixed(2) + 'px,' + (-0.7 * a).toFixed(2) + 'px) rotate(' + (1.5 * a).toFixed(2) + 'deg)';
-    }
-
-    /* ---- 线撕模式：沿虚线左→右（或右→左）撕开 ---- */
-    function topPoly(frontX, side) {
-      const Y = cfg.yTear, pts = [[0, 0], [390, 0], [390, Y]];
-      if (side === 1) {
-        pts.push([cfg.x1, Y]);
-        if (frontX > cfg.x0 + 0.2) {
-          for (let x = frontX; x > cfg.x0 + 0.2; x -= 2.4) pts.push([x, lineY(x)]);
-          pts.push([cfg.x0, lineY(cfg.x0)]);
-        }
-        pts.push([cfg.x0, Y], [0, Y]);
-      } else {
-        for (let x = cfg.x1; x > frontX + 0.2; x -= 2.4) pts.push([x, lineY(x)]);
-        pts.push([frontX, lineY(Math.max(frontX, cfg.x0))]);
-        pts.push([Math.min(frontX, cfg.x0), Y], [0, Y]);
-      }
-      return pts;
-    }
-    function stubPoly(frontX, side) {
-      const pts = [];
-      if (side === 1) {
-        for (let x = cfg.x0; x < frontX - 0.2; x += 2.4) pts.push([x, lineY(x)]);
-        pts.push([frontX, lineY(frontX)], [frontX, cfg.yBot], [cfg.x0, cfg.yBot]);
-      } else {
-        for (let x = cfg.x1; x > frontX + 0.2; x -= 2.4) pts.push([x, lineY(x)]);
-        pts.push([frontX, lineY(frontX)], [frontX, cfg.yBot], [cfg.x1, cfg.yBot]);
-      }
-      return pts;
-    }
-    function updateLine(p) {
-      if (!st.built || cfg.mode !== 'line') return;
-      st.p = p;
-      const side = st.side;
-      const frontX = side === 1 ? cfg.x0 + (cfg.x1 - cfg.x0) * p : cfg.x1 - (cfg.x1 - cfg.x0) * p;
-      const on = p > 0.002;
-      top.style.clipPath = polyStr(topPoly(frontX, side));
-      if (!on) {
-        rest.style.display = 'block';
-        rest.style.clipPath = polyStr([[cfg.x0, cfg.yTear], [cfg.x1, cfg.yTear], [cfg.x1, cfg.yBot], [cfg.x0, cfg.yBot]]);
-        stubPiece.style.clipPath = polyStr([[cfg.x0, cfg.yTear], [cfg.x0, cfg.yTear], [cfg.x0, cfg.yTear]]);
-        stubLine.setAttribute('points', '');
-        spark.style.opacity = '0';
-        stubPiece.style.transform = 'none';
-      } else {
-        rest.style.display = p >= 0.999 ? 'none' : 'block';
-        if (p < 0.999) {
-          const rx = side === 1 ? frontX : cfg.x0;
-          rest.style.clipPath = polyStr([[rx, cfg.yTear], [side === 1 ? cfg.x1 : frontX, cfg.yTear], [side === 1 ? cfg.x1 : frontX, cfg.yBot], [rx, cfg.yBot]]);
-        }
-        stubPiece.style.clipPath = polyStr(stubPoly(frontX, side));
-        // 纸纤维亮边
-        const fp = [];
-        if (side === 1) { for (let x = cfg.x0 + 0.5; x <= frontX; x += 2.4) fp.push(x.toFixed(1) + ',' + lineY(x).toFixed(2)); }
-        else { for (let x = cfg.x1 - 0.5; x >= frontX; x -= 2.4) fp.push(x.toFixed(1) + ',' + lineY(x).toFixed(2)); }
-        stubLine.setAttribute('points', fp.join(' '));
-        // 撕下部分的下垂
-        const droop = side === 1 ? -(1.6 + 3.4 * p) * Math.min(1, p * 6) : (1.6 + 3.4 * p) * Math.min(1, p * 6);
-        stubPiece.style.transformOrigin = frontX.toFixed(1) + 'px ' + cfg.yTear + 'px';
-        stubPiece.style.transform = 'rotate(' + droop.toFixed(2) + 'deg)';
-        // 火花随撕口移动
-        const sy = side === 1 ? lineY(Math.max(cfg.x0, frontX - 2)) : lineY(Math.min(cfg.x1, frontX + 2));
-        spark.style.transform = 'translate(' + frontX.toFixed(1) + 'px,' + sy.toFixed(1) + 'px)';
-        spark.style.opacity = p > 0.01 && p < 0.985 ? '0.95' : '0';
-        // 数字被撕口切开
-        const sp = side === 1 ? (frontX - (crackX - 5)) / 18 : ((crackX + 5) - frontX) / 18;
-        applySplit(sp);
-      }
-    }
-    function tween(from, to, ms) {
-      return new Promise((res) => {
-        const t0 = performance.now();
-        const step = (now) => {
-          const k = Math.min(1, (now - t0) / Math.max(1, ms));
-          const e = k * k * (3 - 2 * k);
-          updateLine(from + (to - from) * e);
-          if (k < 1) requestAnimationFrame(step); else res();
-        };
-        requestAnimationFrame(step);
-      });
-    }
-
-    /* ---- 拖拽交互 ---- */
-    let startX = 0, startY = 0, lastX = 0, lastT = 0, vel = 0, span = 200, moved = false, lastP = 0;
-
-    catcher.addEventListener('pointerdown', (ev) => {
-      if (st.done || st.detaching) return;
-      ev.preventDefault(); ev.stopPropagation();
-      try { catcher.setPointerCapture(ev.pointerId); } catch (e) { /* ignore */ }
-      catcher.classList.add('grabbing');
-      build();
-      hint.style.transition = 'opacity .2s'; hint.style.opacity = '0';
-      const pt = phoneXY(ev);
-      st.dragging = true; moved = false; st.moved = 0;
-      startX = lastX = pt.x; startY = pt.y; lastT = performance.now(); vel = 0;
-      if (cfg.mode === 'line') {
-        st.side = pt.x <= (cfg.x0 + cfg.x1) / 2 ? 1 : -1;
-        span = Math.max(40, st.side === 1 ? (cfg.x1 - Math.max(cfg.x0, pt.x)) : (Math.min(cfg.x1, pt.x) - cfg.x0));
-        // 从任意位置起手：撕口从起手处开始推进
-        st.startFront = st.side === 1 ? Math.max(cfg.x0, pt.x) : Math.min(cfg.x1, pt.x);
-        updateLine(0);
-      }
-    });
-    catcher.addEventListener('pointermove', (ev) => {
-      if (!st.dragging || st.detaching) return;
-      const pt = phoneXY(ev);
-      const now = performance.now();
-      const dx = pt.x - startX, dy = pt.y - startY;
-      const dt = Math.max(1, now - lastT);
-      if (cfg.mode === 'line') {
-        const raw = dx * st.side;
-        if (Math.abs(raw) > 3 || Math.abs(dy) > 3) moved = true;
-        const p = Math.max(0, Math.min(1, raw / span));
-        vel = (p - st.p) / dt;
-        lastP = p;
-        updateLine(p);
-      } else {
-        const dist = Math.hypot(dx, dy);
-        if (dist > 5) moved = true;
-        st.moved = dist;
-        st.dx = dx; st.dy = dy;
-        const tilt = Math.max(-13, Math.min(13, dx * 0.055));
-        stubLayer.style.transformOrigin = '190px 610px';
-        stubLayer.style.transform = 'translate(' + (dx * 0.94).toFixed(1) + 'px,' + (dy * 0.5 + Math.abs(dx) * 0.06).toFixed(1) + 'px) rotate(' + tilt.toFixed(2) + 'deg)';
-        applySplit(Math.min(1, dist / 46));
-      }
-      lastX = pt.x; lastT = now;
-    });
-    function endDrag(ev) {
-      if (!st.dragging) return;
-      st.dragging = false;
-      catcher.classList.remove('grabbing');
-      if (cfg.mode === 'line') {
-        const p = st.p;
-        if (p >= 0.52 || (p >= 0.06 && vel > 0.0016)) detachLine();
-        else if (!moved && p < 0.02) {
-          // 轻点票面：切到「预约票根」出示联（保持原交互）
-          cleanup();
-          go('ticket', { id: t.bookingId, mode: 'stub' }, { replace: true });
-        } else snapBack();
-      } else {
-        const dist = Math.hypot(st.dx || 0, st.dy || 0);
-        if (dist > 46) detachQuad();
-        else if (!moved) {
-          cleanup();
-          go('ticket', { id: t.bookingId, mode: 'mine' }, { replace: true });
-        } else restoreQuad();
-      }
-    }
-    catcher.addEventListener('pointerup', endDrag);
-    catcher.addEventListener('pointercancel', endDrag);
-
-    function cleanup() {
-      if (layer && layer.parentNode) layer.parentNode.removeChild(layer);
-      movedTexts.forEach((el) => { textsEl.appendChild(el); });
-      if (digitOrig) { if (split) { split.wrapL.remove(); split.wrapR.remove(); } textsEl.appendChild(digitOrig); }
-      movedTexts = []; digitOrig = null; split = null; layer = null;
-      st.built = false; st.p = 0;
-    }
-    function restoreLine() {
-      return tween(st.p, 0, 150).then(() => { cleanup(); hint.style.opacity = '1'; });
-    }
-    function snapBack() {
-      return tween(st.p, 0, 170).then(() => { cleanup(); hint.style.opacity = '1'; });
-    }
-    function restoreQuad() {
-      if (!st.built) return;
-      const from = stubLayer.style.transform || 'none';
-      const an = stubLayer.animate([{ transform: from }, { transform: 'translate(0px,0px) rotate(0deg)' }], { duration: 180, easing: 'ease-out', fill: 'forwards' });
-      an.finished.then(() => { cleanup(); hint.style.opacity = '1'; }).catch(() => {});
-    }
-    async function doVerify() {
-      try {
-        const r = await api('POST', '/dev/staff/verify', { tail: t.phoneLast4, tableCode: t.tableCode });
-        syncClock(r); return true;
-      } catch (e) { toast((e && e.message) || '验券失败'); return false; }
-    }
-    async function afterTorn() {
-      const ok = await doVerify();
-      if (!ok) { cleanup(); hint.style.opacity = '1'; return; }
-      app.tearTrigger = null;
-      await go('ticket', { id: t.bookingId, mode: 'mine' }, { replace: true });
-    }
-    async function detachLine() {
-      if (st.detaching || st.done) return; st.detaching = true;
-      await tween(st.p, 1, 110);
-      st.done = true;
-      if (split) applySplit(1);
-      spark.style.opacity = '0';
-      const side = st.side;
-      const sign = side === 1 ? 1 : -1;
-      const pend = afterTorn();
-      stubLayer.style.transformOrigin = '195px 600px';
-      const fly = stubLayer.animate([
-        { transform: 'translate(0px, 0px) rotate(0deg)', opacity: 1 },
-        { transform: 'translate(' + (sign * 22) + 'px, 46px) rotate(' + (sign * 9) + 'deg)', opacity: 1, offset: 0.4 },
-        { transform: 'translate(' + (sign * 52) + 'px, 178px) rotate(' + (sign * 21) + 'deg)', opacity: 0, offset: 1 }
-      ], { duration: 520, easing: 'cubic-bezier(.36,.02,.72,.5)', fill: 'forwards' });
-      await fly.finished.catch(() => {});
-      await pend;
-      void sign;
-    }
-    async function detachQuad() {
-      if (st.detaching || st.done) return; st.detaching = true; st.done = true;
-      const dx = st.dx || 0, dy = st.dy || 0, sign = dx >= 0 ? 1 : -1;
-      applySplit(1);
-      const pend = afterTorn();
-      const from = stubLayer.style.transform || 'translate(0px,0px) rotate(0deg)';
-      const fly = stubLayer.animate([
-        { transform: from, opacity: 1 },
-        { transform: 'translate(' + (dx + sign * 34) + 'px,' + (dy + 70) + 'px) rotate(' + (sign * 14) + 'deg)', opacity: 1, offset: 0.45 },
-        { transform: 'translate(' + (dx + sign * 70) + 'px,' + (dy + 240) + 'px) rotate(' + (sign * 26) + 'deg)', opacity: 0, offset: 1 }
-      ], { duration: 540, easing: 'cubic-bezier(.38,0,.74,.5)', fill: 'forwards' });
-      await fly.finished.catch(() => {});
-      await pend;
-    }
-
-    app.tearTrigger = () => {
-      if (st.done || st.detaching) return;
-      hint.style.opacity = '0';
-      build();
-      if (!st.built) return;
-      if (cfg.mode === 'line') {
-        st.side = 1; span = cfg.x1 - cfg.x0; updateLine(0);
-        detachLine();
-      } else detachQuad();
-    };
-    app._tearCleanup = () => { try { if (layer && layer.parentNode) layer.parentNode.removeChild(layer); } catch (e) { /* ignore */ } };
-  }
-
   /* ================================================================== 屏幕实现 */
   const SCREENS = {};
 
@@ -774,6 +396,8 @@
   SCREENS.home = async function () {
     resetStage();
     const d = await api('GET', '/customer/home'); syncClock(d); app.home = d;
+    if (d.user) app.user = d.user;
+    app.snapshot = storeSnapshot(d);
     const a = d.active;
     const hits = [];
     const strikeGo = async (ev) => {
@@ -789,6 +413,7 @@
       rows = rep(rows, {
         '营业中': d.store.statusText,
         '3': String(d.queueCount),
+        '查看预约券': a.status === 'WAIT_PAY' ? '继续支付' : '查看预约券',
         '剩余24:36': { t: '剩余', _cd: { prefix: '剩余 ', seconds: a.remainingSeconds, onZero: () => refresh() } }
       });
       if (ball) hits.push({ x: Math.round(ball.cx - 68), y: Math.round(ball.cy - 68), w: 136, h: 136, onTap: strikeGo }); // 白球
@@ -834,6 +459,7 @@
   SCREENS.map = async function () {
     resetStage();
     const d = await api('GET', '/customer/map'); syncClock(d);
+    app.snapshot = storeSnapshot(d);
     const mine = d.myActive;
     const myCode = mine ? mine.tableCode : null;
     const banner = !!mine;
@@ -854,7 +480,7 @@
     const hits = [HIT_BACK(() => go('home', {}, { replace: true }))];
     for (const t of d.tables) {
       const st = t.state;
-      const stText = STATE_TEXT[st] || st;
+      const stText = t.pendingPayment ? '待支付' : STATE_TEXT[st] || st;
       const stColor = STATE_COLOR[st] || STATE_COLOR.CLOSED;
       if (t.code === 'MJ') {
         rows.push({ t: '麻将桌', x: MJ_TILE.name.x, y: MJ_TILE.name.y, s: MJ_TILE.name.s, rot: 0, color: '#fff6e2', ls: 0.4 });
@@ -919,7 +545,7 @@
       '脸谱斯诺克': pdfType(t), '星牌斯诺克': pdfType(t), '银腿斯诺克': pdfType(t), '金腿斯诺克': pdfType(t),
       '中式八球': pdfType(t), '普台· 中式八球': pdfType(t),
       '可预约': STATE_TEXT[t.state] || '可预约', '已占用': STATE_TEXT[t.state] || '已占用', '已预约': STATE_TEXT[t.state] || '已预约', '暂停预约': STATE_TEXT[t.state] || '暂停预约',
-      '小林': t.reserverName || '小林', '阿远': t.reserverName || '阿远',
+      '小林': t.reserverName || '已隐藏', '阿远': t.reserverName || '已隐藏',
       '¥20': moneyInt(t.depositAmount)
     };
     rows = rep(rows, map);
@@ -933,7 +559,7 @@
         // 球台插画上的编号小字仅作装饰：保留
       }
     } else if (t.state === 'OCCUPIED' || t.state === 'CLOSED') {
-      hits.push({ x: 96, y: 616, w: 198, h: 86, onTap: () => go('tip', { kind: 'occupied' }) });
+      hits.push({ x: 96, y: 616, w: 198, h: 86, onTap: () => go('tip', { kind: t.state === 'CLOSED' ? 'closed' : 'occupied' }) });
     } else if (t.state === 'PAUSED') {
       hits.push({ x: 90, y: 616, w: 210, h: 86, onTap: () => go('tip', { kind: 'paused' }) });
     } else if (t.state === 'RESERVED') {
@@ -947,7 +573,7 @@
     resetStage();
     const t = p.table || await fetchTable(p.tableId);
     p.table = t;
-    let checked = p.checked !== false;
+    let checked = p.checked === true;
     const paintRule = async () => {
       const code = t.code;
       const tplName = code === '06' ? 'rule_sheet_06' : 'rule_sheet';
@@ -1065,7 +691,7 @@
       { x: 0, y: 60, w: 390, h: 420, onTap: () => back('booking') },
       {
         x: 24, y: 690, w: 344, h: 58, onTap: async () => {
-          const r = await api('POST', '/customer/phone/authorize', { code: '13800008629' }, { idem: true });
+          const r = await api('POST', '/customer/phone/authorize', { code: app.account }, { idem: true });
           syncClock(r);
           if (r && r.user) app.user = r.user;
           toast('手机号已授权');
@@ -1091,9 +717,11 @@
     const hits = [
       { x: 24, y: 550, w: 342, h: 52, onTap: () => payNow(t) },
       { x: 140, y: 622, w: 112, h: 40, onTap: () => cancelPay(t) },
-      { x: 70, y: 732, w: 250, h: 38, onTap: () => conflictPay(t) },
       HIT_BACK(() => cancelPay(t))
     ];
+    rows = rep(rows, { '到店请由吧台开台': {
+      t: '支付剩余 ', _cd: { prefix: '支付剩余 ', seconds: t.payRemainingSeconds, onZero: () => goHome() }
+    } });
     await paint('pay', rows, { hits });
   };
   async function payNow(t) {
@@ -1108,13 +736,8 @@
       await go('payFail', { ticket: res }, { replace: true });
     }
   }
-  async function conflictPay(t) {
-    // 演示：收银台付款前球台被现场开台占用 → 支付回调校验失败 → 押金全额原路退回
-    await api('POST', '/dev/staff/sessions', { tableCode: t.tableCode });
-    await payNow(t);
-  }
   async function cancelPay(t) {
-    if (t && t.paymentNo) { try { await api('POST', '/customer/payments/' + encodeURIComponent(t.paymentNo) + '/cancel', {}, { idem: true }); } catch (e) { /* ignore */ } }
+    if (t && t.paymentNo) await api('POST', '/customer/payments/' + encodeURIComponent(t.paymentNo) + '/cancel', {}, { idem: true });
     toast('已取消支付');
     await goHome();
   }
@@ -1123,7 +746,10 @@
     resetStage();
     const t = p.ticket || {};
     let rows = await getTpl('pay_result_fail');
-    rows = rep(rows, { '该球台已被占用': CONFLICT_HEAD[t.conflictReason] || '该球台已被占用' });
+    rows = rep(rows, {
+      '该球台已被占用': CONFLICT_HEAD[t.conflictReason] || '预约未成立',
+      '已支付的押金处理结果待确认。': t.depositStateText || '押金状态待确认'
+    });
     const hits = [{ x: 24, y: 672, w: 342, h: 56, onTap: () => goHome() }, HIT_BACK(() => goHome())];
     await paint('pay_result_fail', rows, { hits });
   };
@@ -1133,7 +759,7 @@
     if (t.status === 'FULFILLED' || t.status === 'FULFILLED_LATE') return { text: '已验券', cls: 'ok' };
     if (t.status === 'CANCELLED') return t.refundStatus === 'REFUNDING' ? { text: '退款中', cls: 'grey' } : { text: '已取消', cls: 'grey' };
     if (t.status === 'TIMED_OUT') return { text: '已超时', cls: 'red' };
-    if (t.status === 'PAY_CONFLICT') return { text: '已退款', cls: 'grey' };
+    if (t.status === 'PAY_CONFLICT') return { text: '未成立', cls: 'grey' };
     return null;
   }
   /** 票根/预约券通用文案替换：兼容球台与麻将桌（麻将桌无球号徽标，台名显示「麻将桌」） */
@@ -1151,6 +777,7 @@
   SCREENS.ticket = async function (p) {
     resetStage();
     const t = await api('GET', '/customer/reservations/' + encodeURIComponent(p.id)); syncClock(t);
+    app.snapshot = storeSnapshot(t);
     const mode = p.mode || 'mine';
     const code = t.tableCode, dep = Number(t.depositAmount);
     const hits = [HIT_BACK(() => back('home'))];
@@ -1159,7 +786,7 @@
     if (t.status === 'WAIT_PAY' || t.status === 'PAY_CLOSED') {
       // 未支付：回到预约信息或支付页
       if (t.status === 'WAIT_PAY' && t.paymentNo) return go('pay', { ticket: t }, { replace: true });
-      return goHome();
+      await goHome(); return toast('支付已关闭');
     }
     if (t.status === 'PAY_CONFLICT') {
       return go('payFail', { ticket: t }, { replace: true });
@@ -1180,7 +807,6 @@
         }));
         hits.push({ x: 286, y: 104, w: 90, h: 28, onTap: () => go('tickets') });
         await paint('ticket_tocome', rows, { hits });
-        setupTear(t, 'ticket_tocome');
       } else {
         let rows = await getTpl('my_ticket');
         rows = rep(rows, Object.assign({}, baseMap, {
@@ -1192,7 +818,6 @@
         hits.push({ x: 286, y: 104, w: 90, h: 28, onTap: () => go('tickets') });
         hits.push({ x: 104, y: 742, w: 190, h: 38, onTap: () => go('cancelConfirm', { id: t.bookingId, ticket: t }) });
         await paint('my_ticket', rows, { hits });
-        setupTear(t, 'my_ticket');
       }
       return;
     }
@@ -1205,6 +830,9 @@
       rows = rep(rows, Object.assign({}, ticketTextMap(t), {
         '19:52': t.fulfilledAtLabel || '--:--', '小林': t.name, '¥20.00': money2(dep)
       }));
+      if (!refunding && t.depositState !== 'REFUNDED') {
+        rows = rep(rows, { '押金已原路退回': t.depositStateText || '押金状态待确认' });
+      }
       if (!refunding) extra.push({ cls: 'stamp big ok', text: '已验券', x: 281, y: 415 });
       hits.push({ x: 286, y: 104, w: 90, h: 28, onTap: () => go('tickets') });
       hits.push({ x: 120, y: 662, w: 150, h: 40, onTap: () => goHome() });
@@ -1248,7 +876,7 @@
       return;
     }
     // 其他未知状态兜底
-    await paint('my_ticket', await getTpl('my_ticket'), { hits });
+    await goHome(); toast('订单状态已变化，请刷新');
   };
   function appendStamp(el, s) {
     const d = document.createElement('div');
@@ -1258,7 +886,7 @@
   }
   function openAppeal(t) {
     if (t.canAppeal) return go('appealChoose', { id: t.bookingId, ticket: t });
-    if (t.appeal) return go('appealDone', { appeal: t.appeal });
+    if (t.appeal) return toast(t.appeal.statusText || '已提交申诉');
     return toast('该预约已超过申诉期，无法提交申诉');
   }
 
@@ -1312,8 +940,9 @@
         '03 号台': mj ? { t: '麻将桌', x: 122 } : tableName(a),
         '3': mj ? null : ballNo(a.tableCode),
         '斯诺克': shortKind(a),
-        '剩余 24:36': { t: '剩余', _cd: { prefix: '剩余 ', seconds: a.remainingSeconds || 0, onZero: () => refresh() } },
-        '20:03 前到店': `${a.arriveBy || '--:--'} 前到店`
+        '剩余 24:36': { t: '剩余', _cd: { prefix: '剩余 ', seconds: a.payRemainingSeconds ?? a.remainingSeconds ?? 0, onZero: () => refresh() } },
+        '查看预约券': a.status === 'WAIT_PAY' ? '继续支付' : '查看预约券',
+        '20:03 前到店': a.status === 'WAIT_PAY' ? '请尽快支付' : a.arriveBy + ' 前到店'
       });
       hits.push({ x: 30, y: 232, w: 336, h: 78, onTap: () => go('ticket', { id: a.bookingId, mode: 'mine' }) });
       hits.push({ x: 30, y: 360, w: 336, h: 54, onTap: () => go('tickets') });         // 预约记录
@@ -1353,10 +982,9 @@
 
   /* ---------- 我的票根（列表） ---------- */
   function cardMeta(t) {
-    if (t.status === 'FULFILLED' || t.status === 'FULFILLED_LATE' || t.status === 'CANCELLED') return t.refundStatus === 'REFUNDING' ? '押金退回中' : '押金已退回';
-    if (t.status === 'TIMED_OUT') return t.depositState === 'REFUNDED' ? '押金已退回' : (t.depositState === 'REFUNDING' ? '押金退回中' : '押金已扣除');
-    if (t.status === 'PAY_CONFLICT') return '押金已退回';
-    return '';
+    if (t.status === 'WAIT_PAY') return '待支付';
+    if (t.status === 'PAY_CLOSED') return '支付已关闭';
+    return t.depositStateText || t.refundStatusText || t.statusText;
   }
   function cardSvg() {
     const W = 343, H = 135, R = 22, Rb = 13, base = H - 6.5, tw = 23, dep = 6.5;
@@ -1384,10 +1012,17 @@
   }
   SCREENS.tickets = async function () {
     resetStage();
-    const d = await api('GET', '/customer/reservations?tab=ALL&size=20'); syncClock(d);
+    const page = app.params.page || 1;
+    const d = await api('GET', '/customer/reservations?tab=ALL&size=4&page=' + page); syncClock(d);
     const rows = await getTpl('tickets_list');
-    const items = d.items.slice(0, 4);
+    const items = d.items;
     const hits = [HIT_BACK(() => back('mytab'))];
+    function pageButton(n, title, x) {
+      rows.push({ t: title, x, y: 792, s: 15, rot: 0, color: '#19352b' });
+      hits.push({ x: x - 16, y: 780, w: 88, h: 48, onTap: () => go('tickets', { page: n }, { replace: true }) });
+    }
+    if (page > 1) pageButton(page - 1, '上一页', 60);
+    if (page * 4 < d.total) pageButton(page + 1, '下一页', 270);
     items.forEach((t, i) => {
       const top = 177 + 153 * i;
       hits.push({ x: 23, y: top, w: 343, h: t.status === 'ACTIVE' ? 128 : 132, round: true, onTap: () => go('ticket', { id: t.bookingId, mode: t.status === 'ACTIVE' ? 'stub' : 'mine' }) });
@@ -1459,43 +1094,15 @@
     resetStage();
     const name = p.kind === 'paused' ? 'tip_paused' : 'tip_occupied';
     const rows = await getTpl(name);
+    if (p.kind === 'closed') rep(rows, {
+      '这张球台已被占用': '当前暂不可预约',
+      '使用中或已被预约的球台无法再预约。': '请确认门店营业及球台开放状态。'
+    });
     const hits = [HIT_BACK(() => back('map')), { x: 24, y: 672, w: 342, h: 56, onTap: () => go('map', {}, { replace: true }) }];
     await paint(name, rows, { hits });
   };
 
   /* ------------------------------------------------------------------ 演示工具条 */
-  async function devClock(sec) {
-    try { const r = await api('POST', '/dev/clock', { advanceSeconds: sec }); syncClock(r); await refresh(); }
-    catch (e) { toast(e.message || '拨钟失败'); }
-  }
-  async function devVerify() {
-    // 若当前正停留在待验券的票根页：直接播放「手划撕票」动效并验券
-    if (app.tearTrigger && app.route === 'ticket') { try { app.tearTrigger(); } catch (e) { /* ignore */ } return; }
-    try {
-      const d = await api('GET', '/customer/reservations?tab=ACTIVE&size=5'); syncClock(d);
-      if (!d.items.length) { toast('当前没有待到店的预约'); return; }
-      const it = d.items[0];
-      await api('POST', '/dev/staff/verify', { tail: it.phoneLast4, tableCode: it.tableCode });
-      toast('已模拟到店验券');
-      await refresh();
-    } catch (e) { toast(e.message || '验券失败'); }
-  }
-  async function devConflict() {
-    // 演示：在当前账号的待支付订单上，让球台被现场开台占用
-    try {
-      const d = await api('GET', '/customer/reservations?tab=ALL&size=5');
-      const t = d.items.find((x) => x.status === 'WAIT_PAY');
-      if (!t) { toast('请先下一笔待支付订单（到支付页）再点占台演示'); return; }
-      if (app.route !== 'pay') { app.stack = [{ route: 'home', params: {} }]; await go('pay', { ticket: t }, { replace: true }); return; }
-      await conflictPay(app.params.ticket);
-    } catch (e) { toast(e.message || '占台演示失败'); }
-  }
-  async function devReset() {
-    try { await api('POST', '/dev/reset', {}); } catch (e) { /* ignore */ }
-    await login(app.account);
-    toast('演示数据已重置');
-    await goHome();
-  }
   function bindDevbar() {
     document.querySelectorAll('#devbar [data-acct]').forEach((b) => {
       b.addEventListener('click', async () => {
@@ -1506,11 +1113,28 @@
         finally { app.busy = false; }
       });
     });
-    document.getElementById('btnAdv').addEventListener('click', () => devClock(60));
-    document.getElementById('btnAdv10').addEventListener('click', () => devClock(600));
-    document.getElementById('btnVerify').addEventListener('click', () => devVerify());
-    document.getElementById('btnConflict').addEventListener('click', () => devConflict());
-    document.getElementById('btnReset').addEventListener('click', () => devReset());
+  }
+
+  // Poll only read-only screens. Never interrupt a form, a payment or an account switch.
+  function watchStore() {
+    let checking = false;
+    setInterval(async () => {
+      const { route, params, account } = app;
+      if (checking || document.hidden || app.busy || app.striking || !['ticket', 'map', 'home'].includes(route)) return;
+      checking = true;
+      try {
+        const path = route === 'ticket' ? '/customer/reservations/' + encodeURIComponent(params.id) : '/customer/' + route;
+        const data = await api('GET', path);
+        if (route !== app.route || params !== app.params || account !== app.account || app.busy || app.striking) return;
+        if (storeSnapshot(data) !== app.snapshot) await refresh();
+      } catch (e) {
+        if (route === app.route) toast(e.message || '同步失败，请刷新重试');
+      } finally { checking = false; }
+    }, 5000);
+  }
+  function storeSnapshot(data) {
+    return JSON.stringify(data, (key, value) =>
+      ['serverTime', 'remainingSeconds', 'remainingLabel', 'businessDateTime'].includes(key) ? undefined : value);
   }
 
   /* ------------------------------------------------------------------ 启动 */
@@ -1518,6 +1142,7 @@
     fit();
     window.addEventListener('resize', fit);
     bindDevbar();
+    watchStore();
     try {
       const [tabMeta, homeFx] = await Promise.all([
         fetch('/assets/icons/tab.json' + ASSET_V).then((r) => r.json()).catch(() => null),

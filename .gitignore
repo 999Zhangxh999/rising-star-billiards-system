@@ -16,6 +16,8 @@
 .vscode/
 .DS_Store
 .local/
+*.sqlite
+*.sqlite-*
 coverage/
 apps/billiard-miniapp/src/app.config.ts
 *.iml

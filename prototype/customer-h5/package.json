@@ -3,13 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "明日之星台球俱乐部 · 顾客端后端（按 84 屏原型实现：选台/预约/支付/保留/退款/验券/超时/申诉）",
-  "engines": {
-    "node": ">=22.5"
-  },
+  "description": "明日之星顾客 H5，本地联调入口",
+  "engines": { "node": ">=22" },
   "scripts": {
     "start": "node src/index.js",
-    "test": "node --test test/*.test.js",
-    "demo": "node scripts/demo.mjs"
+    "test": "node --test test/gateway.test.mjs"
   }
 }

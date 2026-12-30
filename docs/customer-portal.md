@@ -1,5 +1,7 @@
 # 顾客端后端与算法（84 屏原型落地）
 
+[业务规则](业务规则.md) · [统一启动与数据核对](live.md) · [三端接口](integration-v9.md)
+
 [整合版接口及联合验收](integration-v9.md)。本页记录顾客端原型在 Spring Boot 中的接口。实现以五分钟锁台、全量历史和七天申诉为准。
 
 ## 1. 交付物一览（全部在 `backend/` 内）
@@ -28,7 +30,7 @@
 | `businessday/DayService.java` | 新增 `byId(id)` |
 | `table/TableMapper.java`、`table/TableService.java` | 新增 `findByKey/resolve`（按 id 或台号定位球台） |
 | `auth/CustomerMapper.java`、`auth/AuthService.java` | 档案 `Profile(id, phone, nickname, phoneAuthorized)`、`authorizePhone`、`updateNickname`、`maskPhone`；新顾客默认已授权（模拟账号） |
-| `payment/MockPaymentGateway.java`、`payment/PaymentService.java` | 模拟退款按 `refund_mode` 返回 `SUCCESS/REFUNDING`；支付单号改为 `PAY`+32 位十六进制（与原型/Node 一致）；未知支付单返回 404 `PAYMENT_NOT_FOUND` |
+| `payment/MockPaymentGateway.java`、`payment/PaymentService.java` | 模拟退款按 `refund_mode` 返回 `SUCCESS/REFUNDING`；支付单号改为 `PAY`+32 位十六进制（与共享客户端一致）；未知支付单返回 404 `PAYMENT_NOT_FOUND` |
 | `booking/Booking.java`、`BookingMapper.java`、`BookingService.java` | 预约记录增加 `cancelledAt/fulfilledAt/conflictReason`；下单校验与文案、支付冲突原因判定、取消语义、取消支付、按尾号/预约号验券与迟到通融全部在此实现 |
 | `booking/BookingController.java`、`MockPaymentController.java` | `/customer/**` 三个旧入口迁到 `PortalController`（返回票根视图）；`simulate-success` 返回票根视图 |
 
@@ -52,7 +54,7 @@
 | 门店页 | `GET /customer/store` |
 | 订单记录 | `GET /customer/reservations`（按 `tab` 筛选） |
 
-吧台侧（验券、现场开台、暂停预约、处理申诉、拨钟、开班收班、重置演示数据）由 `/api/v1/dev/**` 模拟，便于用顾客账号单端联调全部 84 屏；仅内存沙盒注册这些模拟操作。正式管理端接口走 `/staff/**`、`/admin/**`。
+MySQL 模式下开台、处理申诉和管理操作走员工或老板接口。拨钟、重置、模拟员工操作仅在 H2 内存沙盒注册，H5 联调入口禁止这些请求。
 
 ## 3. 核心算法（Java 实现位置）
 

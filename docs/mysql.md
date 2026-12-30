@@ -1,10 +1,14 @@
 # 明日之星台球厅 MySQL 数据库方案
 
+[业务规则](业务规则.md) · [统一启动与数据核对](live.md) · [三端接口](integration-v9.md)
+
 [整合版接口及联合验收](integration-v9.md) · 先看五分钟锁台、申诉处理、营业日参数和数据库升级差异。
 
 本项目使用 MySQL 8.0.46、InnoDB、utf8mb4、Flyway 和 Redis 7。后端按北京时间处理营业日。开发环境采用一店一库，三端共用同一个 Spring Boot API。付款和退款仍由开发环境模拟，消费金额由营业员和老板手工确认。
 
 ## 一、如何启动和切换
+
+推荐全项目用 scripts\start-all.cmd。统一入口选用后端 18080，自动对齐吧台、H5 和小程序。下文为手工分步启动。
 
 在 Windows 双击项目根目录的 `scripts\start-mysql.cmd` 或在 CMD 执行以下命令。需要 Docker Desktop 正常运行、JDK 21 和 Maven 3.9。
 
@@ -34,7 +38,7 @@ scripts\start-web-mysql.cmd
 | --- | --- |
 | 连接类型 | MySQL Standard TCP/IP |
 | 主机 | 127.0.0.1 |
-| 本机端口 | 13306 |
+| 本机端口 | 优先读取 .env.local 的 STAR_MYSQL_PORT，未设置时为 13306。Windows 保留此端口时可改为 23306 |
 | 数据库 | rising_star |
 | 应用用户名 | rising_star |
 | 密码 | .env.local 中的 DB_PASSWORD |

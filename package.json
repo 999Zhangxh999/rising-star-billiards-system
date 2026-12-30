@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "packageManager": "pnpm@10.30.1",
   "scripts": {
+    "dev:customer": "node prototype/customer-h5/src/index.js",
     "dev:web": "pnpm --filter @star/web dev",
     "dev:weapp": "pnpm --filter @star/mini dev:weapp",
     "build:web": "pnpm --filter @star/web build",

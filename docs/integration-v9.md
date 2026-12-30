@@ -1,6 +1,8 @@
 # ABC 三端接口变更与联合验收
 
-适用版本为 `feat/backend-integration`，基于 `develop@88bea9a` 和本地后端 `9408add`。页面由 ABC 各自维护。单独运行 `prototype/customer-h5` 不代表微信小程序已经接入这些接口。
+[业务规则](业务规则.md) · [统一启动与数据核对](live.md)
+
+适用于 develop，使用同一 MySQL 后端。ABC 各自维护页面，H5 和顾客小程序是两个入口。
 
 ## 1. 每个人先做什么
 
@@ -15,14 +17,14 @@
 
 ### 启动和授权
 
-分支发布后再从 GitHub 拉取对应版本。已在整合分支的同学直接从仓库根目录执行。首次运行需要 Java 21、Maven、Node.js 和 pnpm。以下命令可在 Windows CMD 执行。
+首次运行需 Docker Desktop、Java 21、Maven 3.9、Node.js 22 和 pnpm。以下命令在仓库根目录的 Windows CMD 执行。
 
-```bat
+~~~bat
 pnpm install --frozen-lockfile
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-sandbox.ps1 -Port 18080 -Settings infra/maven-central.xml
-```
+scripts\start-all.cmd
+~~~
 
-浏览器打开 [Swagger 调试页](http://127.0.0.1:18080/swagger-ui.html)。若团队选用 8080，启动参数、Swagger 地址和各端 API_ORIGIN 一起改为 8080。共用同一进程和端口，沙盒重启会清空内存数据。不同电脑上的 127.0.0.1 各自指向本机。
+打开 [Swagger](http://127.0.0.1:18080/swagger-ui.html)，[吧台](http://127.0.0.1:5174/) 与 [顾客 H5](http://127.0.0.1:8787/) 共用同一 API。不同电脑上的 127.0.0.1 各自指向本机。
 
 1. 老板和吧台通过 `POST /api/v1/auth/login` 登录，用户名分别为 `admin01` 和 `staff01`。密码读取本机根目录 `.env.local` 的 ADMIN_PASSWORD 和 STAFF_PASSWORD。顾客用 `POST /api/v1/auth/wx-login`，请求体为 `{"code":"1234"}` 或 `{"code":"5678"}`。
 2. 复制响应的 `data.accessToken`，点 Authorize，仅粘贴令牌。切换角色时重新授权。401 检查是否带令牌，403 检查角色，409 读取响应中的业务错误码。

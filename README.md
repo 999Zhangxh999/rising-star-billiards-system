@@ -1,8 +1,10 @@
 # 明日之星台球厅系统 · Rising Star
 
+**开始使用**　[业务规则](docs/业务规则.md) · [MySQL 一键联调](docs/live.md) · [顾客 H5](docs/customer-portal-ui.md)
+
 [ABC 三端联调和接口变更](docs/integration-v9.md) · [MySQL 迁移路径和备份](docs/mysql.md) · 首次升级请先备份，两个 V5/V6 历史均支持。
 
-仓库名为 `rising-star-billiards-system`，当前三端界面与后端门店名统一为「明日之星台球俱乐部」；老板端实时台态页的球房平面布置图与经理提供的 `台球厅平面布置图.svg` 完全一致。
+仓库名为 `rising-star-billiards-system`，当前三端界面与后端门店名统一为「明日之星台球俱乐部」；老板端使用矢量 Canvas 绘制球台图并显示实时台态。
 
 单店台球厅经营系统第一版开发骨架。三端共用一套 REST 接口。吧台用 React Web，顾客与老板使用同一个 Taro 微信小程序的两个独立分包。当前仅供内部联调，所有押金均为模拟交易。
 
@@ -21,39 +23,21 @@ A 和 C 分别维护分包里的 `routes.json`。构建脚本自动合并两份�
 
 ## 在 Windows 上启动
 
-工具基线为 JDK 21、Maven 3.9、Node 22、pnpm 10.30.1。已在本机 JDK 25 的 Java 21 编译目标及 Node 24 下验证。所有命令在仓库根目录运行。
+使用 Docker Desktop、JDK 21、Maven 3.9、Node.js 22、pnpm 10.30.1。首次在仓库根目录安装依赖。之后每天打开 Docker Desktop，在 CMD 执行第二条命令即可。
 
-```powershell
+~~~bat
 pnpm install --frozen-lockfile
-```
+scripts\start-all.cmd
+~~~
 
-**终端一，启动本地临时后端。** 不需要 Docker 或已有数据库。使用 H2 内存库和测试缓存，停止进程后数据清空。开发账号 `staff01`、`admin01` 的初始密码取自 .env.local，沙盒启动时显示。重启沙盒仍使用同一组密码。遇到 Maven 镜像问题可在命令后加 `-Settings infra/maven-central.xml` 使用 Maven Central。
+1. 打开 [吧台](http://127.0.0.1:5174/)，staff01 登录后打卡开班。
+2. 打开 [顾客 H5](http://127.0.0.1:8787/) 或微信开发者工具导入 apps/billiard-miniapp，以 1234 或 5678 预约并模拟支付。
+3. 从吧台预约单开台，结账手工填实收。小程序选择老板工作台 admin01，刷新原营业日核对账目。初始密码见本机 .env.local 的 STAFF_PASSWORD 和 ADMIN_PASSWORD。
+4. 执行 scripts\start-all.cmd -CheckOnly 核对连接，scripts\stop-all.cmd 停止本启动器拉起的应用进程。保留数据库卷。
 
-```powershell
-./scripts/start-sandbox.ps1
-```
+[Swagger](http://127.0.0.1:18080/swagger-ui.html) · [健康检查](http://127.0.0.1:18080/actuator/health) · [接口说明](docs/api.md) · [联合验收](docs/acceptance.md)
 
-**终端二，启动吧台网页。** 打开 Vite 输出的本机地址，通常为 [localhost:5173](http://localhost:5173)。用 `staff01` 登录，点击“上班打卡并开班”。
-
-```powershell
-pnpm dev:web
-```
-
-**终端三，启动微信小程序编译。** 在微信开发者工具导入 `apps/billiard-miniapp`，开发配置指向 `dist/`。使用测试 AppID 或游客模式，开发者工具本地联调使用 HTTP，实际真机不能通过手机自己的 127.0.0.1 访问电脑。A 选任意四位模拟账号，C 用 `admin01` 登录。切换角色时返回登录页重新登录。
-
-```powershell
-pnpm dev:weapp
-```
-
-- 默认接口地址为 `http://127.0.0.1:8080`。可在运行各端构建前设置环境变量 `API_ORIGIN`。Web 通过 Vite 代理，小程序在构建时注入。
-- [接口文档](http://127.0.0.1:8080/swagger-ui.html) · [健康检查](http://127.0.0.1:8080/actuator/health) · [请求示例与接口边界](docs/api.md)
-- [五分钟验收步骤](docs/acceptance.md) · [实现进度](docs/progress.md) · [技术取舍与暂定规则](docs/decisions.md)
-
-## MySQL 持久化联调
-
-本机开发可在 CMD 运行 `scripts\start-mysql.cmd`。脚本启动 Docker 中的 MySQL 8 和 Redis 7，在本机运行 Spring Boot，自动执行 Flyway。数据库连接使用 127.0.0.1 的 13306 端口，库名和用户均为 `rising_star`，密码取自本地 .env.local 的 DB_PASSWORD。备份、恢复、表关系和核账 SQL 见 [MySQL 数据库方案](docs/mysql.md)。
-
-默认端口 8080 已被沙盒占用时，可用 `scripts\start-mysql.cmd -Port 18080`。在新的 CMD 终端执行 `set "API_ORIGIN=http://127.0.0.1:18080"` 后再启动前端。切换环境后重新登录。
+顾客 H5 只通过 Spring Boot 访问 MySQL。数据库默认映射到本机 13306，可在 .env.local 配置 STAR_MYSQL_PORT。H2 沙盒仅作临时测试，手工运行 scripts/start-sandbox.ps1，与以上联调流程分开。
 
 ### 全容器模式
 

@@ -1,6 +1,6 @@
 # Only for a backend running on the developer's machine.
 services:
   mysql:
-    ports: ["127.0.0.1:13306:3306"]
+    ports: ["127.0.0.1:${STAR_MYSQL_PORT:-13306}:3306"]
   redis:
     ports: ["127.0.0.1:16379:6379"]

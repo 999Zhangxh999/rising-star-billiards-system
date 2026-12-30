@@ -13,6 +13,34 @@ jobs:
           distribution: temurin
           cache: maven
       - run: mvn -f backend/pom.xml -B -ntp verify
+  mysql-flow:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: rising_star_ephemeral_test
+          MYSQL_USER: flow_test
+          MYSQL_PASSWORD: "ci-${{ github.run_id }}"
+        ports:
+          - 23586:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval=5s --health-timeout=5s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+      - name: Verify booking and ledger against disposable MySQL
+        env:
+          SPRING_DATASOURCE_URL: 'jdbc:mysql://127.0.0.1:23586/rising_star_ephemeral_test?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED'
+          SPRING_DATASOURCE_USERNAME: flow_test
+          SPRING_DATASOURCE_PASSWORD: "ci-${{ github.run_id }}"
+        run: mvn -f backend/pom.xml -B -ntp test -Dtest=StoreFlowTest
   clients:
     runs-on: ubuntu-latest
     steps:
@@ -25,5 +53,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: node --check prototype/customer-h5/src/index.js
+      - run: node --check prototype/customer-h5/public/app.js
+      - run: node --test prototype/customer-h5/test/gateway.test.mjs
       - run: pnpm build:web
       - run: pnpm build:weapp

@@ -1,5 +1,7 @@
 # A、B、C 分工与开发指南
 
+[当前业务规则](docs/业务规则.md) · [MySQL 联动运行指南](docs/live.md)
+
 适用于 [rising-star-billiards-system](https://github.com/999Zhangxh999/rising-star-billiards-system) 的第一版开发骨架。本文按 Windows、VS Code 和 PowerShell 编写。命令默认在仓库根目录执行。
 
 > **请从 [develop 分支](https://github.com/999Zhangxh999/rising-star-billiards-system/tree/develop) 拉取代码。** GitHub 默认分支为 `main`，团队日常开发使用 `develop`。本文采用 `develop → 个人功能分支 → PR 合回 develop` 的协作方式。发布到 main 由负责人单独安排。
@@ -19,7 +21,7 @@
 ### A 顾客小程序
 
 - 已有选台、可选称呼、模拟押金、取消和预约结果。继续完成地图、预约信息、详情倒计时、重新进入后恢复当前订单。使用 `api.customer`。
-- **验收**：未打卡时无法预约。待支付不占台，付款后仅 `ACTIVE` 表示预约成功。23:50 成立的预约到当日 24:00 截止。按 `serverTime` 和 `expiresAt` 显示，不能从进入页面重新计 30 分钟。顾客只看手机号尾号。
+- **验收**：未打卡时无法预约。待支付立即锁台最多 5 分钟且不跨午夜，付款后仅 `ACTIVE` 表示预约成功。23:50 成立的预约到当日 24:00 截止。按 `serverTime` 和 `expiresAt` 显示，不能从进入页面重新计 30 分钟。顾客只看手机号尾号。
 - 发生 `PAY_CONFLICT` 时先提示未订到台。仅当 `refundStatus` 为 `SUCCESS` 才提示已退。
 
 ### B 吧台网页
@@ -169,41 +171,26 @@ git pull --ff-only origin develop
 pnpm install --frozen-lockfile
 ```
 
-### 4.2 终端一，全员启动本地后端
+### 4.2 统一启动
 
-```powershell
-./scripts/start-sandbox.ps1
-```
+打开 Docker Desktop 后在仓库根目录运行，保持数据卷和个人 .env.local 文件。
 
-看到 `Started SandboxApplication` 后打开 [健康检查](http://127.0.0.1:8080/actuator/health)，应返回 `UP`。[Swagger UI](http://127.0.0.1:8080/swagger-ui.html) 可查看接口。保持终端运行。沙盒重启后演示数据清空，密码取自本机 .env.local 并保持不变。
+~~~powershell
+.\scripts\start-all.cmd
+~~~
 
-| 角色 | 登录方式 |
-| --- | --- |
-| A | 小程序输入任意四位模拟账号，例如 `1234`。换为 `5678` 可模拟另一名顾客 |
-| B | 网页登录 `staff01`，密码取自本机 .env.local（沙盒启动时显示） |
-| C | 小程序登录 `admin01`，密码取自本机 .env.local（沙盒启动时显示） |
+### 4.3 联合验收
 
-### 4.3 终端二，启动吧台并开班
+B 在 [吧台](http://127.0.0.1:5174/) 用 staff01 打卡。A 在 [顾客 H5](http://127.0.0.1:8787/) 或顾客小程序使用 1234、5678。C 在小程序用 admin01 查看同一营业日。初始密码读取本机 .env.local 的 STAFF_PASSWORD 和 ADMIN_PASSWORD。开发者工具导入 apps/billiard-miniapp，切换角色先回登录页重新登录。各自电脑的本地数据库互相独立，联调时共用同一台开发电脑或授权的测试环境。
 
-```powershell
-pnpm dev:web
-```
+### 4.4 小程序开发监听
 
-浏览器打开 Vite 输出的地址，一般为 [localhost:5173](http://localhost:5173)。用营业员账号登录，点击“上班打卡并开班”。B 可以直接开始开发。
-
-**A、C 单独联调也要在自己的电脑上开班。** 各自运行的沙盒数据互相独立。B 在另一台电脑开班，不会改变你本地的数据。C 要测试账目时，先在本机吧台开台、关台并填入一笔测试金额。
-
-### 4.4 终端三，A 和 C 启动微信小程序
-
-```powershell
+~~~powershell
+$env:API_ORIGIN = 'http://127.0.0.1:18080'
 pnpm dev:weapp
-```
+~~~
 
-1. 等待编译成功，在微信开发者工具选择“导入项目”，目录选 `apps/billiard-miniapp`，这里有 `project.config.json`。
-2. 使用团队测试 AppID 或可用的游客模式。仅本机模拟器联调时，在本地设置允许访问 HTTP 测试服务。不要将本机设置和私有 AppID 提交。
-3. A 进入顾客预约，C 进入老板工作台。共用模拟器时，切换角色先返回登录页重新登录。
-4. 修改 TSX 后查看编译结果。新增路由时用 `Ctrl+C` 停止编译，再执行 `pnpm dev:weapp`。不要在 `dist` 中修改页面。
-5. 结束工作时逐个终端按 `Ctrl+C`。需要跨重启保存数据时，参考 [README 的 Docker 方案](README.md)，不要同时占用 8080。
+添加路由后重启监听。不要修改 dist。结束联调时用 Ctrl+C 停监听，再运行 .\scripts\stop-all.cmd。需要临时沙盒时单独启动 H2，勿与 MySQL 端口混用。
 
 **最小联调验收**：A 模拟支付预约 01 台 → B 核对脱敏手机号，在预约单上开台 → A 看到押金已退 → B 关台录入 138.50 元 → C 刷新后确认实收增加 138.50 元。以上场景要共用同一个后端。完整步骤见 [验收文档](docs/acceptance.md)。
 

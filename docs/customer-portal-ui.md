@@ -1,21 +1,15 @@
-# 顾客端 84 屏 1:1 复刻页面（`prototype/customer-h5`）
+# 顾客 H5 联动说明
 
-[整合版接口及联合验收](integration-v9.md) · 先看五分钟锁台、申诉处理、营业日参数和数据库升级差异。
+[业务规则](业务规则.md) · [统一启动与数据核对](live.md) · [三端接口](integration-v9.md)
 
-按 `F:\明月之梦\明月台球-顾客端与管理员端.pdf` 的 84 屏原型逐屏还原的顾客端页面：**原图底图 + 文字坐标重绘 + 透明热区**，全部状态由真实后端接口驱动（与 `docs/customer-portal.md` 的 Java 后端同一套接口口径；工作区 `server/` 内有零依赖 Node 等价实现用于本机直接运行）。
+## 1. 当前运行方式
 
-## 1. 运行与验证
+从仓库根目录执行 scripts\start-all.cmd。单独启动 H5 时，先确保 MySQL 版后端已在 18080 运行，再执行 pnpm dev:customer，打开 [顾客 H5](http://127.0.0.1:8787/)。Node.js 仅托管静态页面并转发顾客请求，已删除独立业务后端、SQLite、员工模拟入口和重置调试台。
 
-```bash
-cd prototype/customer-h5
-npm start          # http://127.0.0.1:8787/  （1:1 复刻页面；/console 为旧联调台）
-npm test           # 31 项后端/算法测试（node --test）
-npm run demo       # 黄金路径接口演示
-```
-
-页面底部是演示工具条（不属于原型画面）：切换 4 个演示账号（1234 小林 / 5678 阿远 / 9012 老陈 / 5566 大刘）、拨钟 +1/+10 分、模拟验券、占台演示、重置演示数据。
-
-时长相关的演示都按**服务端时钟**推进，建议每次演示前先点「重置演示数据」：重置后 01/02/05/07/11 使用中、08 暂停预约、04/09/10 已被他人预约、03/06 与平面图顶部、吧台左侧的**麻将桌（MJ）**空闲可预约（共 3 张可订），小林未授权手机号且有 3 张历史票根。
+- 测试账号 1234 与 5678 和小程序同号共享顾客档案。门店未开班时显示休息中。
+- 以服务端状态控制预约。下单即锁台，顾客须主动勾选同意规则。待支付时刷新可继续支付。支付及退款为模拟交易。主页、选台地图及票根可见时约每 5 秒检查变化，表单和支付过程避免自动覆盖。
+- 到店由在岗员工在吧台核对并开台。顾客不能自行验券。历史票根每页 4 条。地图按原型预置台位绘制，实际可选台以 MySQL 返回为准。原型麻将桌素材不代表数据库已配置该台位。
+- 测试网关命令为 node --test prototype/customer-h5/test/gateway.test.mjs。后端业务测试在 StoreFlowTest。下方为历史视觉素材对照，当前功能以业务规则和 API 为准。
 
 ## 2. 复刻方法（PDF → 屏幕模板）
 
@@ -55,7 +49,7 @@ npm run demo       # 黄金路径接口演示
 | `booking_info` | 22 | 预约信息（微信手机号未授权） |
 | `booking_info_filled` | 27 | 预约信息（已授权，显示尾号） |
 | `auth_sheet` | 25 | 授权微信手机号弹层 |
-| `pay` | 57 | 支付演示（¥20.00、模拟支付成功、取消支付、占台演示） |
+| `pay` | 57 | 支付演示（¥20.00、模拟支付成功、取消支付） |
 | `pay_result_fail` | 78 | 预约结果 · 该球台已被占用 |
 | `my_ticket`（`pay_success` 同底） | 31 | 我的预约票面（整张奖券，待到店） |
 | `ticket_tocome` | 26 | 预约票根 · 撕开验券联（`到店请向吧台报手机尾号` 6° 斜排 + 8629 大字距） |
@@ -78,57 +72,3 @@ npm run demo       # 黄金路径接口演示
 | `tip_paused` | 56 | 暂停预约 · 本台暂不接受预约 |
 | `cancel_confirm` | 2 | 确认取消 03 号台预约？弹层（球台释放 + 押金原路退回） |
 | `cancel_result` | 4 | 取消结果 · 预约已取消 |
-
-## 4. 前端路由与状态机（`public/app.js`）
-
-| 路由 | 进入条件 | 数据接口 |
-| --- | --- | --- |
-| `home` | 启动 / 返回首页 | `GET /customer/home`（无 active → `home_empty`，有 → `home_active`） |
-| `map` | 首页「立即预约/查看球台」（先播 430ms 球杆击球动效） | `GET /customer/map`；`myActive.tableCode` 为 03/06 时用 `map_03`/`map_06`，其它台（含麻将桌）用 `map_mj`；台号、状态、台型实时生成 |
-| `detail` | 点地图球台/麻将桌 | `GET /customer/tables/{code}`；`action=VIEW_ACTIVE` → `blocked`；`HELD+VIEW_TICKET` → 票面；`ballKind=MAHJONG` 用 `detail_mj_*` |
-| `rule` | 详情/预约信息「立即预约/查看预约规则」 | `bookingRules`；勾选框可切换，未勾选时按钮提示 |
-| `booking` | 规则确认后未授权手机号 | `GET /customer/me`；`booking_info` / `booking_info_filled`；微信名可编辑（`PATCH /customer/me`） |
-| `authSheet` | 预约信息「授权手机号」 | `POST /customer/phone/authorize`（演示码 13800008629） |
-| `pay` | `POST /customer/reservations` 建单后 | 模拟支付成功 `POST /dev/payments/{paymentNo}/simulate-success`；取消支付 `POST /customer/payments/{paymentNo}/cancel`；占台演示 = 现场开台后支付冲突 |
-| `payFail` | 支付冲突（`status=PAY_CONFLICT`） | 票根视图 `conflictReason` → 映射标题 |
-| `ticket` | 首页「查看预约券」/票根列表点卡 | `GET /customer/reservations/{id}`；按 `status` 选模板（WAIT_PAY→pay、PAY_CONFLICT→payFail、ACTIVE→`my_ticket`/`ticket_tocome`、FULFILLED→`ticket_checked`/`ticket_refunding`、CANCELLED、TIMED_OUT） |
-| `cancelConfirm` / `cancelResult` | 票面「取消预约」→ 确认 | `POST /customer/reservations/{id}/cancel` |
-| `mytab` | 底部「我的」 | `GET /customer/reservations/active` → `my_active` / `my_empty` |
-| `myres` | 首页「我的预约」卡片 | `active` 为空 → `myres_none`，否则进票面 |
-| `tickets` | 我的「预约记录」/票面「预约记录› / 全部票根›」 | `GET /customer/reservations?tab=ALL`，前端绘制纸票卡片 |
-| `appealChoose` / `appealDone` | 超时票根「申请押金申诉」 | `POST /customer/reservations/{id}/appeals`（`OVERDUE_DISPUTE` / `REFUND_NOT_RECEIVED`） |
-| `notice`/`contact`/`blocked`/`tip` | 各入口 | 静态模板 |
-
-**动态内容口径**
-
-- 倒计时：只用 `remainingSeconds`（服务端时钟），前端每秒 `mm:ss` 递减，到 0 自动重新拉取当前屏。
-- 票面字段：`ticketNo`（`MMDD-台号`）、`arriveBy`（`HH:mm`）、`phoneLast4`（大字距 8629）、`name`、`depositAmount`、`dateLabel`（已取消/超时票根的日期）、`fulfilledAtLabel`（验券时间）。
-- 台型文案对齐 PDF：`JINTUI→金腿斯诺克`、`YINTUI→银腿斯诺克`、`PUTAI→普台 · 中式八球`、`XINGPAI_SNOKER→星牌斯诺克`、`LIANPU_SNOKER→脸谱斯诺克`；地图台面短文案按 `ballKind` 显示。
-- 印章：`已验券`（绿）、`已取消`（灰）、`已超时`（红）、`退款中`（灰）、`已退款`（灰）；列表卡用 16px 小章，票面用 24px 大章（-9°）。
-- 卡片：343×135 纸票（SVG 路径：顶部大圆角 + 底部锯齿撕边 + 虚线分隔 + 投影），由 `buildCard` 生成。
-
-**交互动效（R6）**
-
-- **首页击球**：点「立即预约 / 查看球台」或白球（空态/激活态均可）→ 球杆后拉、前推击中白球、白球带模糊飞出 + 击球点高光，总时长 430ms（≤0.5s），结束后进入选台页。
-- **票根撕下**：`my_ticket`（我的预约）在虚线处按住从左往右（或从右往左）划过即沿锯齿撕开——上半票留在原位、下半票（含到店提示、尾号大字、验券联）随撕口下垂并向一侧甩出，被撕口切到的尾号数字同时裂成左右两半并反向错位；松手未撕完会回弹；轻点票面仍是切换到「预约票根·出示联」。`ticket_tocome` 按住票根拖动即整体随手指平移+倾斜，超过阈值甩出。撕下完成后自动调用 `POST /dev/staff/verify` 进入「已验券」票根页（印章 + 撕口锯齿）。调试条「模拟验券」在票根页可直接触发同一段动画。
-- **倒计时**：首页/票面/选台的「剩余 mm:ss」仍按服务端 `remainingSeconds` 每秒递减。
-
-## 5. 与 PDF 的已知差异（刻意或客观限制）
-
-1. **字体**：浏览器用系统字体（微软雅黑/苹方）匹配原设计字体，字号/行宽按 PDF 文本层实测校正，字形细节无法逐像素一致。
-2. **动态数据取代示例值**：时间（19:38→当前时间、20:03→`arriveBy`）、今日 N 组（`queueCount`）、票号（`MMDD-台号`）、日期（`12 月 28 日`→真实业务日）、用户名/尾号、退款模式等均取后端实时值；示例截图里若需要 PDF 同款值，可把系统时间/演示数据调整到对应日期。
-3. **模板选择只覆盖 PDF 提供的画面**：PDF 只为 03/06 号台画了「已为你保留」横幅，其它台（含麻将桌）预约后复用 `map_mj` 横幅底图，文案（`已为你保留 XX` / 底部 `台名 · 台型`）按实时数据替换。
-4. **票根列表**：卡片是前端按数据生成的（PDF 的 4 张示例卡对应小林的 3 张历史票根 + 当天记录）。
-5. **流程差异**：PDF 中「预约信息」页与「支付演示」为原型演示（不会真实扣款）；独立 H5 是设计参考。对接整合版 Java 服务时按服务端时钟和状态展示，待支付立即锁台，5 分钟未付释放，支付后最多保留 30 分钟。
-6. **页面滚动/手势**：原型为静态屏，长列表不滚动（票根最多显示 4 张卡），未提供下拉刷新。
-7. **麻将桌**：为满足「与其它台无区别」，预约信息/票根/票根列表卡片上的台面缩略图沿用所有台统一的红色台球插画，仅台名（麻将桌）、台型（麻将）、票号尾码（`MMDD-MJ`）区分；详情页使用麻将牌插画面板。规则弹层底图里「球台释放」为通用文案。
-
-## 6. 同步到团队仓库
-
-工作区根目录的 `一键同步到仓库.cmd`（或 `node sync-to-repo.mjs`）会：
-
-1. 切到仓库副本 `rising-star-billiards-system` 的分支 `feat/customer-portal`；
-2. 把本目录（`server/`，排除 `var/` 数据库）复制为仓库的 `prototype/customer-h5/`，并写入本文件到 `docs/customer-portal-ui.md`；
-3. 提交并推送到 `origin/feat/customer-portal`（`--no-push` 只提交；`--dry-run` 只演练）。
-
-后台 Java 后端（`backend/` 的 `com.billiard.manage.customer` 包、`V5__customer_portal.sql`、`V6__putai_demo.sql`）已在该分支中，无需重复同步。
