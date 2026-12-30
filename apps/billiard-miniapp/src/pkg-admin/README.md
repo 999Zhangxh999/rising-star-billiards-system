@@ -56,8 +56,9 @@ pnpm dev:web
 ## 最近一次验收（2026-12-30 22:15，团队 develop 1491c3c，整合版正式契约）
 
 - 全仓 `typecheck` 通过；Vitest 10 个文件 44/44 通过（`appeals.test.ts`、`api/contract.test.ts`、`bookings.test.ts`、`money.test.ts`、`channels.test.ts` 等）。
-- Taro `build --type weapp` 编译成功（9.65s，17 entries），`dist/app.json` 中 `pkg-admin` 含 11 页；分别以 `API_ORIGIN=http://127.0.0.1:8082`（整合版正式契约）与默认 `http://127.0.0.1:8080`（持久化沙盒降级口径）编译并实测。构建须单独前台运行 `CI=true TARO_DISABLE_TELEMETRY=1 ../../node_modules/.bin/taro build --type weapp`；新增页面先执行 `node scripts/routes.cjs` 由 `routes.json` 生成 `app.config.ts`。
-- PR #5 `b56b4e9` 合入后，正式 `GET /admin/reservations`、`GET/PATCH /admin/appeals` 已在 8082 干净沙盒上线；分包内契约封装自动识别新接口并显示「整合版管理员契约」，旧后端仍降级到「本机演练口径」。
+- Taro `build --type weapp` 编译成功（9.05s，17 entries），`dist/app.json` 中 `pkg-admin` 含 11 页，`dist/common.js` 注入 `http://127.0.0.1:8080`。构建须单独前台运行 `CI=true TARO_DISABLE_TELEMETRY=1 ../../node_modules/.bin/taro build --type weapp`；新增页面先执行 `node scripts/routes.cjs` 由 `routes.json` 生成 `app.config.ts`。
+- PR #5 `b56b4e9` 合入后，正式 `GET /admin/reservations`、`GET/PATCH /admin/appeals` 已上线；8080 持久化 H2 已从 v6 平滑升级至 v9（备份 `.local/h2/rising-star.mv.db.bak-20261230-2215`），分包内契约封装自动识别新接口并显示「整合版管理员契约」，旧后端仍降级到「本机演练口径」。
+- 注意：`/dev/**` 演练接口仅在内内存沙盒（如 8082，`MemorySandbox` 条件）注册，持久化 H2 上不暴露；四套端到端脚本需在 8082 内存沙盒运行，8080 用于日常持久化点测。
 - 端到端验收按 `contract → gaps → reservations → appeals` 顺序在整合版 8082 全部通过：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 20/20、`verify-admin-reservations.ts` 25/25、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`，含全量 8 状态 WAIT_PAY/PAY_CLOSED、申诉列表/详情/同意、409 不重试、超时押金自动入账与退款到账冲减原日）。四套脚本均通过前置重置/容错实现可重复运行。
 - 微信开发者工具稳定版 `2.02.2612010` 界面点测通过，累计 32 张脱敏截图（`点测截图/`）：21–26 覆盖降级口径，27–32 覆盖整合版正式契约首页「押金申诉 待处理 1 笔」、申诉页「整合版管理员契约」、同意并退款后状态与处理意见留痕、原营业日 `overview.depositRevenue` 由 80.00 冲减至 60.00、「预约情况」全量记录与「申诉同意 / 查看申诉」入口。
 - H2 文件库持久化实测：重启前后营业日、球台 11 张、更正审计记录完全一致。
