@@ -141,7 +141,7 @@ class CustomerPortalTest {
     void homeMapPolicyAndPhoneAuthorizationGate() throws Exception {
         clockIn();
         var home = get(first, "/customer/home");
-        assertThat(home.get("store").get("name").asText()).isEqualTo("明月台球");
+        assertThat(home.get("store").get("name").asText()).isEqualTo("明日之星台球俱乐部");
         assertThat(home.get("store").get("status").asText()).isEqualTo("OPEN");
         assertThat(home.get("store").get("statusText").asText()).isEqualTo("营业中");
         assertThat(home.get("store").get("depositAmount").asText()).isEqualTo("20.00");

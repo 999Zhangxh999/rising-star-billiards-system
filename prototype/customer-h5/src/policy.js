@@ -14,7 +14,7 @@ export const POLICY = {
   PAY_MINUTES: 15,
   APPEAL_WINDOW_DAYS: 7,
   MIN_DEPOSIT_CENTS: 1,
-  STORE_NAME: '明月台球',
+  STORE_NAME: '明日之星台球俱乐部',
   STORE_CONTACT_NOTE: '到店后请前往入口右侧吧台。门店电话与地址待确认。',
 
   /** 台型口径：金腿 / 银腿 / 普台都按中式八球；不出现“赛台”。 */

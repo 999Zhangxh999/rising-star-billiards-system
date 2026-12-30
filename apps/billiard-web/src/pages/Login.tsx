@@ -15,7 +15,7 @@ export function Login() {
   }
   return <main className='login'>
     <section>
-      <div className='brand'><span>8</span> 明月台球</div>
+      <div className='brand'><span>8</span> 明日之星台球俱乐部</div>
       <h1>吧台工作台</h1>
       <Form layout='vertical' onFinish={submit} initialValues={{ username: 'staff01' }}>
         <Form.Item name='username' label='营业员账号' rules={[{ required: true }]}>

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
-import { Text, View } from '@tarojs/components'
+import { Image, ScrollView, Text, View } from '@tarojs/components'
 import type { Table } from '@star/api'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
@@ -8,7 +8,8 @@ import AdminTabs from '../../components/AdminTabs'
 import StatusTag, { type TagTone } from '../../components/StatusTag'
 import type { Breakdown } from '../../types'
 import { formatDuration, tableStatusLabel } from '../../utils/money'
-import { MAP_LEGEND, tableMapAppearance } from '../../utils/table-map'
+import { floorPlanSlot, MAP_LEGEND, tableMapAppearance } from '../../utils/table-map'
+import FLOOR_PLAN_SRC from '../../../static/floor-plan.svg'
 import './index.css'
 
 function toneOf(status: Table['status']): TagTone {
@@ -24,6 +25,7 @@ export default function Tables() {
   const [seconds, setSeconds] = useState<Record<string, number>>({})
   const [selectedId, setSelectedId] = useState<string>()
   const [busy, setBusy] = useState(false)
+  const [zoomed, setZoomed] = useState(false)
 
   async function load() {
     setBusy(true)
@@ -54,21 +56,34 @@ export default function Tables() {
     </View>
 
     <View className='adm-map-card'>
-      <View className='adm-map-title'>球房平面地图</View>
-      <View className='adm-map'>
-        {items.map(table => {
-          const appearance = tableMapAppearance(table.status)
-          return <View
-            className={`adm-map-dot ${appearance.className}${selectedId === table.id ? ' adm-map-dot--selected' : ''}`}
-            style={{ left: `${table.mapX}%`, top: `${table.mapY}%` }}
-            hoverClass='adm-map-hover'
-            key={table.id}
-            onClick={() => setSelectedId(table.id)}>
-            <Text className='adm-map-code'>{table.code}</Text>
-            <Text className='adm-map-status'>{appearance.shortLabel}</Text>
-          </View>
-        })}
+      <View className='adm-map-head'>
+        <View className='adm-map-title'>球房平面布置图</View>
+        <View className='adm-map-zoom' hoverClass='adm-tables-hover' onClick={() => setZoomed(prev => !prev)}>
+          {zoomed ? '适屏查看' : '放大查看'}
+        </View>
       </View>
+      <ScrollView className='adm-map-scroll' scrollX={zoomed} scrollY={false}>
+        <View className={`adm-map${zoomed ? ' adm-map--zoomed' : ''}`}>
+          <Image className='adm-map-plan' src={FLOOR_PLAN_SRC} mode='widthFix' />
+          {items.map(table => {
+            const appearance = tableMapAppearance(table.status)
+            const slot = floorPlanSlot(table.code)
+            return <View
+              className={`adm-map-hit ${appearance.className}${selectedId === table.id ? ' adm-map-hit--selected' : ''}`}
+              style={{
+                left: `${table.mapX}%`,
+                top: `${table.mapY}%`,
+                width: `${slot.width}%`,
+                height: `${slot.height}%`,
+              }}
+              hoverClass='adm-map-hover'
+              key={table.id}
+              onClick={() => setSelectedId(table.id)}>
+              <View className='adm-map-status-dot' />
+            </View>
+          })}
+        </View>
+      </ScrollView>
       <View className='adm-map-legend'>
         {MAP_LEGEND.map(legend => (
           <View className='adm-map-legend-item' key={legend.status}>
@@ -77,6 +92,7 @@ export default function Tables() {
           </View>
         ))}
       </View>
+      <View className='adm-map-note'>图上彩色边框与角标为实时台态，底图与经理提供的平面布置图一致</View>
       {selected && <View className='adm-map-detail'>
         <Text className='adm-map-detail-title'>{selected.code} 号台 · {tableMapAppearance(selected.status).label}</Text>
         <Text className='adm-map-detail-meta'>{selected.type} · 用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>

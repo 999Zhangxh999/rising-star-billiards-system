@@ -55,7 +55,7 @@ export function Counter() {
 
   return <main className='counter'>
     <header>
-      <div className='brand'><span>8</span> 明月台球</div>
+      <div className='brand'><span>8</span> 明日之星台球俱乐部</div>
       <Space wrap>
         <Tag color={live ? 'green' : 'orange'}>{live ? '实时连接' : '每 5 秒刷新'}</Tag>
         <ShiftControls onDuty={onDuty} run={run} busy={busy} />

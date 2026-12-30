@@ -20,7 +20,7 @@ export default function Login() {
   }
 
   return <View className='screen'>
-    <View className='title'>明月台球</View>
+    <View className='title'>明日之星台球俱乐部</View>
     <View className='alert'>内部联调 · 使用模拟手机号和模拟押金</View>
     <View className='surface'>
       <View>顾客预约</View>

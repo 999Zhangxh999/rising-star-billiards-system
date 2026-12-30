@@ -21,7 +21,7 @@ final class PortalPolicy {
     static final int HOLD_MINUTES = 30;
     static final int PAY_MINUTES = com.billiard.manage.booking.BookingService.PAY_MINUTES;
     static final int APPEAL_WINDOW_DAYS = 7;
-    static final String STORE_NAME = "明月台球";
+    static final String STORE_NAME = "明日之星台球俱乐部";
     static final String STORE_CONTACT_NOTE = "到店后请前往入口右侧吧台。门店电话与地址待确认。";
 
     record TableType(String code, String label, String ballKind) {}

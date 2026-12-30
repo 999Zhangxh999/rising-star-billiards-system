@@ -14,7 +14,7 @@ const config = {
   pages: ['pages/login/index'],
   subPackages,
   window: {
-    navigationBarTitleText: '明月台球',
+    navigationBarTitleText: '明日之星台球俱乐部',
     navigationBarBackgroundColor: '#123f35',
     navigationBarTextStyle: 'white',
     backgroundColor: '#f3f5f2',

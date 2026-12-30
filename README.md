@@ -2,7 +2,7 @@
 
 [ABC 三端联调和接口变更](docs/integration-v9.md) · [MySQL 迁移路径和备份](docs/mysql.md) · 首次升级请先备份，两个 V5/V6 历史均支持。
 
-仓库名为 `rising-star-billiards-system`，当前演示界面沿用原型名称「明月台球」。
+仓库名为 `rising-star-billiards-system`，当前三端界面与后端门店名统一为「明日之星台球俱乐部」；老板端实时台态页的球房平面布置图与经理提供的 `台球厅平面布置图.svg` 完全一致。
 
 单店台球厅经营系统第一版开发骨架。三端共用一套 REST 接口。吧台用 React Web，顾客与老板使用同一个 Taro 微信小程序的两个独立分包。当前仅供内部联调，所有押金均为模拟交易。
 

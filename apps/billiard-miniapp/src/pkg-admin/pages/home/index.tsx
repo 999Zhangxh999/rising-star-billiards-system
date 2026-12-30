@@ -55,7 +55,7 @@ export default function Home() {
 
   return <View className='adm-home'>
     <View className='adm-home-top'>
-      <View className='adm-home-brand'>明月台球 · 经营</View>
+      <View className='adm-home-brand'>明日之星台球俱乐部 · 经营</View>
       <View className='adm-home-sub'>老板工作台</View>
     </View>
 
