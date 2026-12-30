@@ -1,0 +1,142 @@
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+body {
+  background: #e9ede7;
+  font-family: -apple-system, "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  color: #12372d;
+}
+#stage { position: fixed; left: 0; right: 0; top: 0; bottom: 62px; display: flex; align-items: center; justify-content: center; }
+#phoneWrap { position: relative; width: 390px; height: 844px; }
+#phone {
+  position: absolute; left: 0; top: 0;
+  width: 390px; height: 844px;
+  border-radius: 34px;
+  overflow: hidden;
+  background: #04382a;
+  box-shadow: 0 24px 60px rgba(4, 28, 20, .35), 0 0 0 1px rgba(0, 0, 0, .08);
+  transform-origin: 0 0;
+}
+#bg { position: absolute; inset: 0; width: 390px; height: 844px; display: block; }
+#texts, #extra, #hits { position: absolute; inset: 0; }
+#texts { pointer-events: none; }
+#extra { pointer-events: none; }
+.t {
+  position: absolute; white-space: pre; line-height: 1; font-weight: 500;
+  letter-spacing: .2px;
+  -webkit-font-smoothing: antialiased;
+}
+.hit { position: absolute; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 6px; }
+.hit:active { background: rgba(0, 0, 0, .06); }
+
+#toast {
+  position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%);
+  background: rgba(2, 24, 17, .88); color: #fff; font-size: 14px; line-height: 1.5;
+  padding: 10px 16px; border-radius: 10px; max-width: 300px; text-align: center; z-index: 60;
+  pointer-events: none; white-space: pre-wrap;
+}
+.hidden { display: none !important; }
+
+/* 规则弹层复选框（未勾选时覆盖底图上已勾选的框） */
+.cbx {
+  position: absolute; left: 24px; top: 664.5px; width: 23px; height: 23.5px; z-index: 6;
+  border-radius: 6.5px; background: #fdf9ec; box-shadow: inset 0 0 0 2px #b9c3b4;
+}
+
+/* 票面印章 */
+.stamp {
+  position: absolute; border: 2px solid currentColor; white-space: nowrap; line-height: 1;
+  font-weight: 600; text-align: center; pointer-events: none;
+}
+.stamp.big { font-size: 24px; letter-spacing: 2.5px; padding: 8px 10px 8px 13px; border-radius: 9px; transform: translate(-50%, -50%) rotate(-9deg); transform-origin: center; }
+.stamp.sm { font-size: 16px; letter-spacing: 0; padding: 5px 7px 5px 8px; border-width: 1.5px; border-radius: 6px; transform: translate(-50%, -50%) rotate(-8deg); transform-origin: center; }
+.stamp.ok { color: #1d7a55; }
+.stamp.grey { color: #737d74; }
+.stamp.red { color: #b0453a; }
+
+/* 我的票根卡片（锯齿纸票，形状由 buildCard 内联 SVG 绘制） */
+.tcard { position: absolute; width: 343px; height: 135px; pointer-events: none; }
+.tcard .cardBg { position: absolute; left: 0; top: 0; filter: drop-shadow(0 6px 9px rgba(0, 0, 0, .28)); }
+.tcard .divider { position: absolute; left: 239px; top: 12px; bottom: 22px; border-left: 1.5px dashed #d8cfb4; }
+.tcard .tc-code { position: absolute; left: 21px; top: 24px; font-size: 22px; line-height: 1; font-weight: 600; color: #16382a; letter-spacing: .3px; white-space: nowrap; }
+.tcard .tc-type { position: absolute; left: 115px; top: 32px; font-size: 14px; line-height: 1; color: #5c6757; white-space: nowrap; }
+.tcard .tc-status-text { position: absolute; left: 270px; top: 48px; font-size: 15px; line-height: 1; color: #1f5f43; font-weight: 500; white-space: nowrap; }
+.tcard .tc-date { position: absolute; left: 21px; top: 83px; font-size: 13px; line-height: 1; color: #5c6757; white-space: nowrap; }
+.tcard .tc-dot { position: absolute; left: 101px; top: 83px; font-size: 13px; line-height: 1; color: #5c6757; }
+.tcard .tc-meta { position: absolute; left: 115px; top: 83px; font-size: 13px; line-height: 1; color: #5c6757; white-space: nowrap; }
+
+/* 微信名内联输入 */
+.nameInput {
+  position: absolute; z-index: 15; border: none; outline: none; border-radius: 12px;
+  padding: 0 13px; font-size: 16px; color: #1d3a2a; font-family: inherit;
+  background: #f1ecdb; box-shadow: none; transition: box-shadow .15s;
+  height: 46px; pointer-events: auto;
+}
+.nameInput:focus { box-shadow: inset 0 0 0 2px #1b5a43; }
+.nameInput::placeholder { color: #8a8d80; }
+
+/* ---------------- 动效层（#fx）：标签栏 / 首页击球 / 票根撕下 ---------------- */
+#fx { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 20; }
+
+/* 底部标签栏（原 PDF 烘焙的标签栏已从底图抹除，改为高清矢量/切图重绘） */
+.tabwrap { position: absolute; inset: 0; pointer-events: none; }
+.tabwrap .tb { position: absolute; }
+.tabIco { position: absolute; display: block; pointer-events: none; -webkit-user-drag: none; user-select: none; }
+.tabLbl { position: absolute; line-height: 1; font-weight: 500; letter-spacing: .2px; white-space: pre;
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+
+/* 首页：白球 / 球杆 */
+.ballSprite { position: absolute; display: block; pointer-events: none; will-change: transform; backface-visibility: hidden; }
+.cueStick { position: absolute; transform-origin: 50% 50%; pointer-events: none; will-change: transform;
+  clip-path: polygon(0 3%, 100% 37%, 100% 63%, 0 97%);
+  background: linear-gradient(90deg, #2a170d 0%, #4d2e19 1.8%, #7d5028 4.2%, #b07c40 7.5%, #d3a566 13%,
+    #e6c48d 32%, #f2dcb1 52%, #e8c891 70%, #f5e8cf 85%, #fcf7e8 89.6%, #e8e2d4 90.6%,
+    #ffffff 92.2%, #f5f0e3 95%, #2c69ad 95.6%, #3f86cf 98.4%, #275e9c 100%);
+  filter: drop-shadow(3px 5px 5px rgba(0, 0, 0, .35)); }
+.cueStick::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, 0) 32%,
+    rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .26) 100%); }
+.hitFlash { position: absolute; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(255, 250, 230, .55) 35%, rgba(255, 250, 230, 0) 70%); }
+
+/* 验券撕票动效 */
+.tearLayer { position: absolute; inset: 0; pointer-events: none; }
+.tearPlate, .tearTop, .tearRest { position: absolute; left: 0; top: 0; width: 390px; height: 844px;
+  background-repeat: no-repeat; background-position: 0 0; background-size: 390px 844px; }
+.tearRest { display: none; }
+.stubLayer { position: absolute; left: 0; top: 0; width: 390px; height: 844px; will-change: transform, opacity; }
+.stubPiece { position: absolute; inset: 0; }
+.stubBgImg { position: absolute; left: 0; top: 0; width: 390px; height: 844px;
+  background-repeat: no-repeat; background-position: 0 0; background-size: 390px 844px; }
+.stubPiece .t { /* 已迁入撕下票根的动态文字 */ }
+.tearSvg { position: absolute; left: 0; top: 0; width: 390px; height: 844px; overflow: visible; pointer-events: none; }
+.tearCatch { position: absolute; pointer-events: auto; touch-action: none; cursor: grab; -webkit-tap-highlight-color: transparent; }
+.tearCatch.grabbing { cursor: grabbing; }
+.tearSpark { position: absolute; left: 0; top: 0; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 252, 240, .95) 0%, rgba(255, 246, 224, .5) 38%, rgba(255, 246, 224, 0) 70%);
+  pointer-events: none; opacity: 0; will-change: transform, opacity; }
+.tearHint { position: absolute; left: 0; width: 390px; text-align: center; font-size: 11.5px; line-height: 1;
+  color: #8fc4ad; letter-spacing: .3px; pointer-events: none; white-space: nowrap; }
+.tearHint b { font-weight: 500; color: #cdeeda; }
+.dSplit { position: absolute; pointer-events: none; }
+.dSplit > .t { left: 0 !important; top: 0 !important; }
+.crumb { position: absolute; left: 0; top: 0; width: 4px; height: 4px; border-radius: 50%; background: #fbf3df;
+  pointer-events: none; opacity: 0; will-change: transform, opacity; }
+
+#texts { pointer-events: none; }
+.tabwrap, .tearHint { z-index: 22; }
+
+#devbar {
+  position: fixed; left: 0; right: 0; bottom: 0; height: 62px;
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: center;
+  background: #0a2a20; color: #d9ecdf;
+  padding: 6px 10px; font-size: 12px; z-index: 50;
+  box-shadow: 0 -4px 16px rgba(0, 0, 0, .18);
+}
+#devbar button, #devbar a {
+  background: rgba(255, 255, 255, .1); color: #eaf6ee; border: none; border-radius: 8px;
+  padding: 5px 9px; font-size: 12px; cursor: pointer; font-family: inherit; text-decoration: none;
+}
+#devbar button:hover, #devbar a:hover { background: rgba(255, 255, 255, .2); }
+#devbar button.on { background: #2e7d5b; color: #fff; }
+#devbar .dv { opacity: .75; margin-right: 2px; }
+#devbar .sep { width: 1px; height: 16px; background: rgba(255, 255, 255, .25); display: inline-block; }
