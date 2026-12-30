@@ -116,6 +116,13 @@ export default function Home() {
           <Text className='adm-entry-arrow'> &gt;</Text>
         </Text>
       </View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/reservations/index')}>
+        <Text>预约情况</Text>
+        <Text className='adm-entry-right'>
+          {overview && overview.activeBookingCount > 0 ? `有效预约 ${overview.activeBookingCount} 笔` : ''}
+          <Text className='adm-entry-arrow'> &gt;</Text>
+        </Text>
+      </View>
       <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/deposit/index')}>
         <Text>押金设置</Text><Text className='adm-entry-arrow'>&gt;</Text>
       </View>
