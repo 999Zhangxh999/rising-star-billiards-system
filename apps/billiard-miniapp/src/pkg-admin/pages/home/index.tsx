@@ -5,6 +5,7 @@ import type { Day, Overview } from '@star/api'
 import type { ChannelDisplay } from '../../types'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
+import { pendingAppealsCount } from '../../api/contract'
 import AdminTabs from '../../components/AdminTabs'
 import IncomeBars from '../../components/IncomeBars'
 import StatusTag from '../../components/StatusTag'
@@ -18,6 +19,7 @@ export default function Home() {
   const [selectedDayId, setSelectedDayId] = useState<string | undefined>(router.params.businessDayId)
   const [overview, setOverview] = useState<Overview>()
   const [channels, setChannels] = useState<ChannelDisplay[]>([])
+  const [pendingAppeals, setPendingAppeals] = useState(0)
   const [busy, setBusy] = useState(false)
 
   async function load(dayId?: string) {
@@ -26,13 +28,15 @@ export default function Home() {
       const dayPage = await api.admin.days({ size: 100 })
       setDays(dayPage.items)
       const target = dayId ?? selectedDayId ?? dayPage.items[0]?.id
-      const [summary, breakdown] = await Promise.all([
+      const [summary, breakdown, appeals] = await Promise.all([
         api.admin.overview(target),
         api.admin.breakdown('channels', target),
+        pendingAppealsCount(),
       ])
       setOverview(summary)
       setSelectedDayId(summary.businessDayId ?? undefined)
       setChannels(toChannelDisplays(breakdown))
+      setPendingAppeals(appeals)
     } catch (error) {
       Taro.showToast({ title: describeError(error), icon: 'none' })
     } finally {
@@ -120,6 +124,13 @@ export default function Home() {
         <Text>预约情况</Text>
         <Text className='adm-entry-right'>
           {overview && overview.activeBookingCount > 0 ? `有效预约 ${overview.activeBookingCount} 笔` : ''}
+          <Text className='adm-entry-arrow'> &gt;</Text>
+        </Text>
+      </View>
+      <View className='adm-entry' hoverClass='adm-entry-hover' onClick={() => navigate('/pkg-admin/pages/appeals/index')}>
+        <Text>押金申诉</Text>
+        <Text className='adm-entry-right'>
+          {pendingAppeals > 0 ? `待处理 ${pendingAppeals} 笔` : ''}
           <Text className='adm-entry-arrow'> &gt;</Text>
         </Text>
       </View>

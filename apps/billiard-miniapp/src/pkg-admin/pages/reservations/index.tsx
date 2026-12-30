@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
-import type { Day, Page } from '@star/api'
+import type { Day } from '@star/api'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
+import { adminReservations, contractModeLabel } from '../../api/contract'
 import StatusTag from '../../components/StatusTag'
 import { formatClock, formatDate, formatMoney } from '../../utils/money'
 import {
   activeBookingCountOf,
+  appealStatusLabel,
   BOOKING_STATUS_OPTIONS,
   bookingDeadlineLabel,
+  bookingExtraLine,
   bookingStatusLabel,
   bookingStatusTone,
   depositOutcome,
@@ -30,18 +33,20 @@ export default function ReservationsPage() {
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
   const [loading, setLoading] = useState(false)
+  const [mode, setMode] = useState<'new' | 'legacy'>('legacy')
 
   async function fetchPage(targetDay: string | undefined, targetPage: number, targetStatusIndex: number) {
     if (!targetDay) return
     setLoading(true)
     try {
       const status = BOOKING_STATUS_OPTIONS[targetStatusIndex]?.key
-      const result = await api.staff.bookings({
+      const result = await adminReservations({
         businessDayId: targetDay,
         status,
         page: targetPage,
         size: SIZE,
-      }) as unknown as Page<AdminBooking>
+      })
+      setMode(result.mode)
       setItems(prev => targetPage === 1 ? result.items : [...prev, ...result.items])
       setTotal(result.total)
       setPage(result.page)
@@ -114,8 +119,9 @@ export default function ReservationsPage() {
         </View>
       </Picker>
       <View className='adm-res-note'>
-        共 {total} 笔 · 待到店 {activeBookingCountOf(items)} 笔（当前已加载 {items.length} 笔）
+        共 {total} 条预约记录 · 待到店 {activeBookingCountOf(items)} 笔（当前已加载 {items.length} 条，记录数不等于去重人数）
       </View>
+      <View className='adm-res-mode'>{contractModeLabel(mode)}</View>
     </View>
 
     {items.length === 0 && !loading && <View className='adm-card adm-res-empty'>当前筛选条件下暂无预约记录</View>}
@@ -138,6 +144,16 @@ export default function ReservationsPage() {
         {(row.refundStatus || row.refundOrderNo) && (
           <View className='adm-res-extra'>退款：{refundStatusLabel(row.refundStatus)}
             {row.refundOrderNo ? ` · ${row.refundOrderNo.slice(0, 8)}` : ''}
+          </View>
+        )}
+        {bookingExtraLine(row) && <View className='adm-res-extra'>{bookingExtraLine(row)}</View>}
+        {appealStatusLabel(row.appealStatus) && (
+          <View className='adm-res-appeal' hoverClass='adm-res-hover'
+            onClick={() => void Taro.navigateTo({
+              url: `/pkg-admin/pages/appeals/index?businessDayId=${encodeURIComponent(row.businessDayId)}&appealId=${encodeURIComponent(row.appealId ?? '')}`,
+            })}>
+            <Text>{appealStatusLabel(row.appealStatus)}</Text>
+            <Text className='adm-res-appeal-link'>查看申诉 &gt;</Text>
           </View>
         )}
         <View className='adm-res-id'>预约号 {row.bookingId.slice(0, 8)}</View>

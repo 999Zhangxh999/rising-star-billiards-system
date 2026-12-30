@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeBookingCountOf,
+  appealStatusLabel,
   BOOKING_STATUS_OPTIONS,
   bookingDeadlineLabel,
+  bookingExtraLine,
   bookingStatusLabel,
   bookingStatusTone,
   depositOutcome,
@@ -38,12 +40,15 @@ function row(overrides: Partial<AdminBooking> = {}): AdminBooking {
 }
 
 describe('预约情况展示口径', () => {
-  it('状态筛选首项与后端默认口径一致（不含待支付）', () => {
-    expect(BOOKING_STATUS_OPTIONS[0].key).toBeUndefined()
-    expect(BOOKING_STATUS_OPTIONS.map(o => o.key)).toContain('ACTIVE')
-    expect(BOOKING_STATUS_OPTIONS.map(o => o.key)).toContain('WAIT_PAY')
-    expect(bookingStatusLabel('FULFILLED_LATE')).toBe('迟到通融')
+  it('状态筛选省略 status 即全量 8 种状态', () => {
+    expect(BOOKING_STATUS_OPTIONS[0]).toEqual({ key: undefined, label: '全部状态' })
+    expect(BOOKING_STATUS_OPTIONS.map(o => o.key).filter(Boolean)).toEqual([
+      'WAIT_PAY', 'PAY_CLOSED', 'ACTIVE', 'FULFILLED', 'FULFILLED_LATE', 'CANCELLED', 'TIMED_OUT', 'PAY_CONFLICT',
+    ])
+    expect(bookingStatusLabel('FULFILLED_LATE')).toBe('迟到通融开台')
     expect(bookingStatusLabel('UNKNOWN')).toBe('UNKNOWN')
+    expect(appealStatusLabel('PENDING')).toBe('申诉待处理')
+    expect(appealStatusLabel(null)).toBe('')
   })
 
   it('状态色彩区分待到店、超时与中性状态', () => {
@@ -74,6 +79,18 @@ describe('预约情况展示口径', () => {
     expect(bookingDeadlineLabel(row({ status: 'WAIT_PAY' }))).toBe('支付截止 14:15')
     expect(bookingDeadlineLabel(row({ status: 'CANCELLED' }))).toBe('下单 14:00')
     expect(bookingDeadlineLabel(row({ status: 'CANCELLED', createdAt: '' }))).toBe('下单 —')
+  })
+
+  it('按状态展示冲突原因与关键时间，不臆造未发生的时间', () => {
+    expect(bookingExtraLine(row({ status: 'PAY_CONFLICT', conflictReason: '球台已被占用' })))
+      .toBe('冲突原因：球台已被占用')
+    expect(bookingExtraLine(row({ status: 'CANCELLED', cancelledAt: '2026-12-30T14:20:00+08:00' })))
+      .toBe('取消 14:20')
+    expect(bookingExtraLine(row({ status: 'FULFILLED', fulfilledAt: '2026-12-30T14:32:00+08:00' })))
+      .toBe('开台 14:32')
+    expect(bookingExtraLine(row({ status: 'TIMED_OUT', timedOutAt: '2026-12-30T14:31:00+08:00' })))
+      .toBe('超时 14:31')
+    expect(bookingExtraLine(row())).toBeNull()
   })
 
   it('有效预约数只统计 ACTIVE', () => {

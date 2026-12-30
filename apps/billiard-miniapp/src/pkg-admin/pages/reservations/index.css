@@ -20,6 +20,19 @@
 }
 .adm-res-switch { font-size: 24px; color: #12634e; }
 .adm-res-note { font-size: 24px; color: #5b7369; line-height: 1.5; margin-top: 10px; }
+.adm-res-mode { font-size: 22px; color: #8ba098; margin-top: 6px; }
+.adm-res-appeal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 12px;
+  padding: 14px 16px;
+  background: #fff6e8;
+  border-radius: 12px;
+  font-size: 24px;
+  color: #9b5b17;
+}
+.adm-res-appeal-link { color: #12634e; font-weight: 600; }
 .adm-res-empty { text-align: center; color: #5b7369; font-size: 27px; padding: 48px 26px; }
 .adm-res-row-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .adm-res-table { font-size: 32px; font-weight: 700; color: #123f35; }

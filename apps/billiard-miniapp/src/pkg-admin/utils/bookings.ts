@@ -6,7 +6,7 @@ export type AdminBookingStatus =
   | 'WAIT_PAY' | 'PAY_CLOSED' | 'PAY_CONFLICT' | 'ACTIVE' | 'FULFILLED'
   | 'FULFILLED_LATE' | 'CANCELLED' | 'TIMED_OUT'
 
-/** 后端 /staff/reservations 的 Detail 视图，字段比共享 Booking 多超时时间与退款单号。 */
+/** 老板端预约明细：整合版 /admin/reservations 全量 8 状态视图，兼容现有 /staff/reservations。 */
 export interface AdminBooking {
   bookingId: string
   businessDayId: string
@@ -24,6 +24,11 @@ export interface AdminBooking {
   payDeadline: Timestamp
   expiresAt: Timestamp | null
   timedOutAt: Timestamp | null
+  fulfilledAt?: Timestamp | null
+  cancelledAt?: Timestamp | null
+  conflictReason?: string | null
+  appealId?: string | null
+  appealStatus?: string | null
   refundOrderNo: string | null
   refundStatus: string | null
   serverTime: Timestamp
@@ -35,28 +40,36 @@ export interface BookingStatusOption {
   label: string
 }
 
-/** 不传 status 时后端默认排除 WAIT_PAY 与 PAY_CLOSED，筛选口径与界面保持一致。 */
+/** 省略 status 即全量 8 种状态（含 WAIT_PAY、PAY_CLOSED）；筛选单一状态时重置页码。 */
 export const BOOKING_STATUS_OPTIONS: BookingStatusOption[] = [
-  { key: undefined, label: '全部（不含待支付）' },
-  { key: 'ACTIVE', label: '待到店' },
-  { key: 'FULFILLED', label: '已验券' },
-  { key: 'FULFILLED_LATE', label: '迟到通融' },
-  { key: 'TIMED_OUT', label: '已超时' },
-  { key: 'CANCELLED', label: '已取消' },
-  { key: 'PAY_CONFLICT', label: '支付冲突' },
+  { key: undefined, label: '全部状态' },
   { key: 'WAIT_PAY', label: '待支付' },
-  { key: 'PAY_CLOSED', label: '已关闭支付' },
+  { key: 'PAY_CLOSED', label: '未支付关闭' },
+  { key: 'ACTIVE', label: '已付押金待到店' },
+  { key: 'FULFILLED', label: '正常到店开台' },
+  { key: 'FULFILLED_LATE', label: '迟到通融开台' },
+  { key: 'CANCELLED', label: '有效期内取消' },
+  { key: 'TIMED_OUT', label: '未按时到店' },
+  { key: 'PAY_CONFLICT', label: '支付结果冲突' },
 ]
 
 export const BOOKING_STATUS_LABEL: Record<AdminBookingStatus, string> = {
   WAIT_PAY: '待支付',
-  PAY_CLOSED: '已关闭支付',
-  PAY_CONFLICT: '支付冲突',
-  ACTIVE: '待到店',
-  FULFILLED: '已验券',
-  FULFILLED_LATE: '迟到通融',
-  CANCELLED: '已取消',
-  TIMED_OUT: '已超时',
+  PAY_CLOSED: '未支付关闭',
+  PAY_CONFLICT: '支付结果冲突',
+  ACTIVE: '已付押金待到店',
+  FULFILLED: '正常到店开台',
+  FULFILLED_LATE: '迟到通融开台',
+  CANCELLED: '有效期内取消',
+  TIMED_OUT: '未按时到店',
+}
+
+export function appealStatusLabel(status: string | null | undefined): string {
+  if (!status) return ''
+  if (status === 'PENDING') return '申诉待处理'
+  if (status === 'ACCEPTED') return '申诉同意'
+  if (status === 'REJECTED') return '申诉驳回'
+  return status
 }
 
 export function bookingStatusLabel(status: string): string {
@@ -109,6 +122,18 @@ export function bookingDeadlineLabel(row: Pick<AdminBooking, 'status' | 'expires
   }
   if (row.status === 'WAIT_PAY') return `支付截止 ${formatClock(row.payDeadline)}`
   return `下单 ${formatClock(row.createdAt)}`
+}
+
+/** 按状态补充关键时间或冲突原因；没有实际发生时返回 null，不臆造时间。 */
+export function bookingExtraLine(row: AdminBooking): string | null {
+  const parts: string[] = []
+  if (row.status === 'PAY_CONFLICT' && row.conflictReason) parts.push(`冲突原因：${row.conflictReason}`)
+  if (row.status === 'CANCELLED' && row.cancelledAt) parts.push(`取消 ${formatClock(row.cancelledAt)}`)
+  if ((row.status === 'FULFILLED' || row.status === 'FULFILLED_LATE') && row.fulfilledAt) {
+    parts.push(`开台 ${formatClock(row.fulfilledAt)}`)
+  }
+  if (row.status === 'TIMED_OUT' && row.timedOutAt) parts.push(`超时 ${formatClock(row.timedOutAt)}`)
+  return parts.length ? parts.join(' · ') : null
 }
 
 export function activeBookingCountOf(rows: AdminBooking[]): number {
