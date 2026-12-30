@@ -53,11 +53,11 @@ pnpm dev:web
 - **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:8080` 访问（本机为 `10.69.87.58` / `192.168.43.5`），小程序用 `API_ORIGIN=http://<本机局域网IP>:8080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
 - **持久化**：Docker 不可用时可绕开内存沙盒，用 H2 文件库 `SPRING_DATASOURCE_URL='jdbc:h2:file:<repo>/.local/h2/rising-star;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'` 启动，重启不清空数据；`.local/` 已被 `.gitignore` 忽略。工作区另备一键脚本 `tools/start-persistent-sandbox.ps1`（-Port 8080 -BindAddress 0.0.0.0）。要恢复干净演示数据，先停后端再删 `.local/h2/rising-star.*` 后重启。
 
-## 最近一次验收（2026-12-30 21:45，团队 develop b56e1cb 之后的新契约适配）
+## 最近一次验收（2026-12-30 22:15，团队 develop 1491c3c，整合版正式契约）
 
-- 全仓 `typecheck` 通过；Vitest 10 个文件 42/42 通过（新增 `appeals.test.ts`、`api/contract.test.ts`，扩展 `bookings.test.ts`、`money.test.ts`）。
-- Taro `build --type weapp` 编译成功（7.66s，17 entries），`dist/app.json` 中 `pkg-admin` 含 11 页，`dist/common.js` 注入 `http://127.0.0.1:8080`；中文渠道标签与申诉页文案均进入产物。构建须单独前台运行 `CI=true TARO_DISABLE_TELEMETRY=1 ../../node_modules/.bin/taro build --type weapp`；新增页面先执行 `node scripts/routes.cjs` 由 `routes.json` 生成 `app.config.ts`。
-- 8080 持久化 H2 健康检查 `UP`，仍为 V5/V6 迁移；正式 `/admin/reservations` 与 `/admin/appeals` 尚未发布，分包内降级演练路径已实测。
-- 端到端验收按 `contract → gaps → reservations → appeals` 顺序全部通过：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 20/20、`verify-admin-reservations.ts` 25/25、`verify-admin-appeals.ts` 31/31（全量 8 状态含 WAIT_PAY/PAY_CLOSED、申诉同意、409 不重试、退款到账冲减原日）。四套脚本均通过前置重置/容错实现可重复运行。
-- 微信开发者工具稳定版 `2.02.2612010` 界面点测通过，累计 26 张脱敏截图（`点测截图/`）：本轮 21–26 覆盖首页中文收入构成、「押金申诉」入口、申诉空态与待处理明细、处理意见输入、同意后状态留痕与原营业日押金收入由 20.00 冲减至 0.00。
+- 全仓 `typecheck` 通过；Vitest 10 个文件 44/44 通过（`appeals.test.ts`、`api/contract.test.ts`、`bookings.test.ts`、`money.test.ts`、`channels.test.ts` 等）。
+- Taro `build --type weapp` 编译成功（9.65s，17 entries），`dist/app.json` 中 `pkg-admin` 含 11 页；分别以 `API_ORIGIN=http://127.0.0.1:8082`（整合版正式契约）与默认 `http://127.0.0.1:8080`（持久化沙盒降级口径）编译并实测。构建须单独前台运行 `CI=true TARO_DISABLE_TELEMETRY=1 ../../node_modules/.bin/taro build --type weapp`；新增页面先执行 `node scripts/routes.cjs` 由 `routes.json` 生成 `app.config.ts`。
+- PR #5 `b56b4e9` 合入后，正式 `GET /admin/reservations`、`GET/PATCH /admin/appeals` 已在 8082 干净沙盒上线；分包内契约封装自动识别新接口并显示「整合版管理员契约」，旧后端仍降级到「本机演练口径」。
+- 端到端验收按 `contract → gaps → reservations → appeals` 顺序在整合版 8082 全部通过：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 20/20、`verify-admin-reservations.ts` 25/25、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`，含全量 8 状态 WAIT_PAY/PAY_CLOSED、申诉列表/详情/同意、409 不重试、超时押金自动入账与退款到账冲减原日）。四套脚本均通过前置重置/容错实现可重复运行。
+- 微信开发者工具稳定版 `2.02.2612010` 界面点测通过，累计 32 张脱敏截图（`点测截图/`）：21–26 覆盖降级口径，27–32 覆盖整合版正式契约首页「押金申诉 待处理 1 笔」、申诉页「整合版管理员契约」、同意并退款后状态与处理意见留痕、原营业日 `overview.depositRevenue` 由 80.00 冲减至 60.00、「预约情况」全量记录与「申诉同意 / 查看申诉」入口。
 - H2 文件库持久化实测：重启前后营业日、球台 11 张、更正审计记录完全一致。
