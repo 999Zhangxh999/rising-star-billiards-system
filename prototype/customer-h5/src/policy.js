@@ -14,8 +14,8 @@ export const POLICY = {
   PAY_MINUTES: 15,
   APPEAL_WINDOW_DAYS: 7,
   MIN_DEPOSIT_CENTS: 1,
-  STORE_NAME: '明月台球',
-  STORE_CONTACT_NOTE: '到店后请前往入口右侧吧台。门店电话与地址待确认。',
+  STORE_NAME: '明日之星',
+  STORE_CONTACT_NOTE: '到店后请前往入口右侧吧台。门店电话 028-8888 0000，地址：高新区星湖街 88 号 3 层。',
 
   /** 台型口径：金腿 / 银腿 / 普台都按中式八球；不出现“赛台”。 */
   TABLE_TYPES: {

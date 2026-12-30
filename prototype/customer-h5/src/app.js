@@ -12,7 +12,7 @@ import { createRouter, handleRequest } from './http.js'
 import { iso } from './time.js'
 
 /**
- * 明月台球 · 顾客端后端（按 84 屏原型实现）
+ * 明日之星 · 顾客端后端（按 84 屏原型实现）
  * 所有接口前缀 /api/v1，统一响应包 { code, message, data, traceId }，响应头带 x-server-time。
  */
 export function createApp({ dbPath = ':memory:', seed = true, clock: injectedClock } = {}) {

@@ -1,12 +1,12 @@
 'use strict';
 /*
- * 明月台球 · 顾客端 1:1 复刻页面
+ * 明日之星 · 顾客端 1:1 复刻页面
  * 视觉层：按 84 屏原型逐屏导出的底图（/assets/bg）+ 文字坐标（/assets/layout），每屏一次的模板渲染
  * 业务层：全部调用真实后端 /api/v1（登录、首页、地图、球台详情、预约、支付演示、票根、申诉、dev 拨钟）
  */
 (function () {
   const API = '/api/v1';
-  const ASSET_V = '?v=r7';   // 底图/布局/撕票素材版本号，改图后强制刷新缓存
+  const ASSET_V = '?v=r8';   // 底图/布局/撕票素材版本号，改图后强制刷新缓存
   const bgEl = document.getElementById('bg');
   const textsEl = document.getElementById('texts');
   const extraEl = document.getElementById('extra');
@@ -827,7 +827,7 @@
   };
   const STATE_TEXT = { FREE: '可预约', OCCUPIED: '已占用', HELD: '已保留', RESERVED: '已预约', PAUSED: '暂停预约', CLOSED: '暂不可约' };
   const STATE_COLOR = { FREE: '#a8f6c0', OCCUPIED: '#f7e9dd', HELD: '#f3e3a9', RESERVED: '#f3e3a7', PAUSED: '#c7d3c9', CLOSED: '#c7d3c9' };
-  const MJ_TILE = { cx: 218, name: { x: 197.4, y: 278.5, s: 13.5 }, stateY: 293.0, stateS: 11.5, hit: [184, 224, 68, 84] };
+  const MJ_TILE = { cx: 78, name: { x: 57.4, y: 278.5, s: 13.5 }, stateY: 293.0, stateS: 11.5, hit: [44, 224, 68, 84] };
 
   function centeredX(cx, text, s, ls) { const w = String(text).length * s + (String(text).length - 1) * (ls || 0); return Math.round((cx - w / 2) * 10) / 10; }
 
@@ -1316,10 +1316,12 @@
         '20:03 前到店': `${a.arriveBy || '--:--'} 前到店`
       });
       hits.push({ x: 30, y: 232, w: 336, h: 78, onTap: () => go('ticket', { id: a.bookingId, mode: 'mine' }) });
-      hits.push({ x: 30, y: 360, w: 336, h: 54, onTap: () => go('tickets') });         // 预约记录
-      hits.push({ x: 30, y: 430, w: 336, h: 54, onTap: () => go('notice') });          // 预约须知
-      hits.push({ x: 30, y: 500, w: 336, h: 56, onTap: () => go('contact') });         // 联系门店
-      hits.push({ x: 298, y: 692, w: 70, h: 70, onTap: () => go('contact') });         // 电话按钮
+      hits.push({ x: 30, y: 348, w: 336, h: 58, onTap: () => go('tickets') });         // 预约记录
+      hits.push({ x: 30, y: 412, w: 336, h: 58, onTap: () => go('notice') });          // 预约须知
+      hits.push({ x: 30, y: 476, w: 336, h: 58, onTap: () => go('contact') });         // 联系门店
+      hits.push({ x: 30, y: 540, w: 336, h: 48, onTap: () => go('guide') });           // 地图指引
+      hits.push({ x: 14, y: 590, w: 356, h: 84, onTap: () => go('guide') });           // 门店卡片 → 地图指引
+      hits.push({ x: 300, y: 608, w: 72, h: 72, onTap: () => go('contact') });         // 电话按钮
       hits.push({ x: 56, y: 752, w: 94, h: 66, onTap: () => goHome() });               // 首页
       hits.push({ x: 150, y: 752, w: 184, h: 66, onTap: () => refresh() });            // 我的
       await paint('my_active', rows, { hits, tab: 'my' });
@@ -1327,10 +1329,12 @@
       let rows = await getTpl('my_empty');
       rows = rep(rows, { '小林': app.user.nickname || '小林' });
       hits.push({ x: 30, y: 232, w: 336, h: 78, onTap: () => go('map') });             // 去选台
-      hits.push({ x: 30, y: 360, w: 336, h: 54, onTap: () => go('tickets') });
-      hits.push({ x: 30, y: 430, w: 336, h: 54, onTap: () => go('notice') });
-      hits.push({ x: 30, y: 500, w: 336, h: 56, onTap: () => go('contact') });
-      hits.push({ x: 298, y: 692, w: 70, h: 70, onTap: () => go('contact') });
+      hits.push({ x: 30, y: 348, w: 336, h: 58, onTap: () => go('tickets') });         // 预约记录
+      hits.push({ x: 30, y: 412, w: 336, h: 58, onTap: () => go('notice') });          // 预约须知
+      hits.push({ x: 30, y: 476, w: 336, h: 58, onTap: () => go('contact') });         // 联系门店
+      hits.push({ x: 30, y: 540, w: 336, h: 48, onTap: () => go('guide') });           // 地图指引
+      hits.push({ x: 14, y: 590, w: 356, h: 84, onTap: () => go('guide') });           // 门店卡片 → 地图指引
+      hits.push({ x: 300, y: 608, w: 72, h: 72, onTap: () => go('contact') });         // 电话按钮
       hits.push({ x: 56, y: 752, w: 94, h: 66, onTap: () => goHome() });               // 首页
       hits.push({ x: 150, y: 752, w: 184, h: 66, onTap: () => refresh() });            // 我的
       await paint('my_empty', rows, { hits, tab: 'my' });
@@ -1449,6 +1453,151 @@
     const hits = [HIT_BACK(() => back('mytab')), { x: 24, y: 672, w: 342, h: 56, onTap: () => go('mytab', {}, { replace: true }) }];
     await paint('contact', rows, { hits });
   };
+
+  /* ---------- 地图指引（前端静态门店位置 + 一键唤起地图 App 导航） ---------- */
+  const STORE = {
+    name: '明日之星台球厅',
+    addr: '高新区星湖街 88 号 3 层',
+    addrHint: '体育中心站 B 口步行 300 米',
+    lng: 104.065920, lat: 30.572260,      // GCJ-02 示意坐标（前端静态演示）
+    phone: '028-8888 0000', phoneRaw: '02888880000',
+    dist: '1.2 公里', drive: '5 分钟', walk: '16 分钟'
+  };
+  function navUrls() {
+    const { name, addr, lng, lat } = STORE;
+    const q = encodeURIComponent;
+    return {
+      amap: 'https://uri.amap.com/marker?position=' + lng + ',' + lat + '&name=' + q(name) + '&src=web&coordinate=gaode&callnative=1',
+      baidu: 'https://api.map.baidu.com/marker?location=' + lat + ',' + lng + '&title=' + q(name) + '&content=' + q(addr) + '&output=html&coord_type=gcj02&src=webapp',
+      qq: 'https://apis.map.qq.com/uri/v1/marker?marker=coord:' + lat + ',' + lng + ';title:' + q(name) + ';addr:' + q(addr) + '&referer=mydemo'
+    };
+  }
+  function fallbackCopy(txt, done) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = txt; ta.style.position = 'fixed'; ta.style.left = '-999px'; ta.style.opacity = '0';
+      phoneEl.appendChild(ta); ta.select(); document.execCommand('copy'); phoneEl.removeChild(ta); done();
+    } catch (e) { toast('复制失败，请手动长按地址'); }
+  }
+  function copyText(txt, okMsg) {
+    const done = () => toast(okMsg || '已复制');
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(done, () => fallbackCopy(txt, done));
+    } else fallbackCopy(txt, done);
+  }
+  function guideMarkup() {
+    const u = navUrls();
+    return [
+      '<div class="gd">',
+      '  <div class="gdMap">',
+      '    <svg class="gdSvg" viewBox="0 0 350 282" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" aria-label="到店路线示意图">',
+      '      <defs>',
+      '        <linearGradient id="gdBase" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0f4e9"/><stop offset="1" stop-color="#e2ecda"/></linearGradient>',
+      '        <filter id="gdPinSh" x="-60%" y="-40%" width="220%" height="200%"><feDropShadow dx="0" dy="3" stdDeviation="2.6" flood-color="#0b2f22" flood-opacity=".3"/></filter>',
+      '        <filter id="gdBubSh" x="-30%" y="-30%" width="160%" height="180%"><feDropShadow dx="0" dy="2" stdDeviation="2.2" flood-color="#12372d" flood-opacity=".22"/></filter>',
+      '      </defs>',
+      '      <rect width="350" height="282" fill="url(#gdBase)"/>',
+      // 街区
+      '      <g fill="#e5ebd9" stroke="#d9e2cb" stroke-width="1">',
+      '        <rect x="10" y="10" width="70" height="60" rx="10"/><rect x="10" y="100" width="70" height="76" rx="10"/><rect x="10" y="202" width="70" height="70" rx="10"/>',
+      '        <rect x="112" y="100" width="86" height="76" rx="10"/><rect x="112" y="202" width="86" height="70" rx="10"/>',
+      '        <rect x="228" y="100" width="112" height="76" rx="10"/><rect x="228" y="202" width="112" height="70" rx="10"/>',
+      '      </g>',
+      // 建筑轮廓
+      '      <g fill="#d8e1c9" stroke="#ccd7bc" stroke-width="1">',
+      '        <rect x="20" y="22" width="24" height="16" rx="3"/><rect x="50" y="26" width="20" height="28" rx="3"/><rect x="22" y="44" width="44" height="18" rx="3"/>',
+      '        <rect x="22" y="112" width="20" height="30" rx="3"/><rect x="48" y="112" width="22" height="18" rx="3"/><rect x="48" y="136" width="22" height="30" rx="3"/><rect x="22" y="148" width="20" height="18" rx="3"/>',
+      '        <rect x="124" y="112" width="26" height="18" rx="3"/><rect x="156" y="112" width="30" height="26" rx="3"/><rect x="124" y="138" width="26" height="28" rx="3"/><rect x="156" y="146" width="30" height="20" rx="3"/>',
+      '        <rect x="22" y="214" width="22" height="20" rx="3"/><rect x="50" y="214" width="20" height="32" rx="3"/><rect x="22" y="240" width="48" height="20" rx="3"/>',
+      '        <rect x="124" y="214" width="28" height="22" rx="3"/><rect x="158" y="214" width="28" height="14" rx="3"/><rect x="158" y="234" width="28" height="26" rx="3"/><rect x="124" y="242" width="28" height="18" rx="3"/>',
+      '        <rect x="240" y="214" width="38" height="22" rx="3"/><rect x="286" y="214" width="42" height="16" rx="3"/><rect x="286" y="236" width="42" height="24" rx="3"/><rect x="240" y="242" width="38" height="18" rx="3"/>',
+      '      </g>',
+      // 公园
+      '      <rect x="112" y="10" width="86" height="60" rx="10" fill="#c9e6bf" stroke="#b5dba9"/>',
+      '      <g fill="#a9d69f"><circle cx="130" cy="30" r="8"/><circle cx="147" cy="24" r="10"/><circle cx="165" cy="33" r="8"/><circle cx="181" cy="25" r="7"/><circle cx="140" cy="45" r="7"/><circle cx="160" cy="48" r="6"/><circle cx="178" cy="44" r="7"/></g>',
+      '      <g fill="#8fc487" opacity=".8"><circle cx="128" cy="28" r="3.4"/><circle cx="145" cy="21" r="4"/><circle cx="163" cy="31" r="3.4"/><circle cx="179" cy="23" r="3"/></g>',
+      // 湖面
+      '      <rect x="228" y="10" width="112" height="60" rx="10" fill="#d2e7ef" stroke="#bfdae5"/>',
+      '      <path d="M242 34 q 10 -7 20 0 t 20 0 t 20 0" fill="none" stroke="#fff" stroke-width="1.6" opacity=".55" stroke-linecap="round"/>',
+      '      <path d="M256 48 q 9 -6 18 0 t 18 0" fill="none" stroke="#fff" stroke-width="1.4" opacity=".45" stroke-linecap="round"/>',
+      '      <text class="gdLb gdLbB" x="298" y="60" text-anchor="middle">星湖</text>',
+      // 体育中心
+      '      <ellipse cx="284" cy="136" rx="37" ry="23" fill="#cfe3c3" stroke="#b4d1a4" stroke-width="1.2"/>',
+      '      <ellipse cx="284" cy="136" rx="22" ry="11" fill="#e8f1df" stroke="#b9d3ab" stroke-width="1"/>',
+      '      <ellipse cx="284" cy="136" rx="8" ry="4" fill="#c9e0ba"/>',
+      '      <text class="gdLb gdLbG" x="284" y="171" text-anchor="middle">体育中心</text>',
+      // 道路
+      '      <g fill="none" stroke-linecap="round">',
+      '        <path d="M-8 86 H 358" stroke="#d3dbca" stroke-width="20"/><path d="M-8 86 H 358" stroke="#ffffff" stroke-width="15"/>',
+      '        <path d="M94 -8 V 290" stroke="#d3dbca" stroke-width="14"/><path d="M94 -8 V 290" stroke="#ffffff" stroke-width="9.5"/>',
+      '        <path d="M212 -8 V 290" stroke="#d3dbca" stroke-width="19"/><path d="M212 -8 V 290" stroke="#ffffff" stroke-width="14"/>',
+      '        <path d="M-8 190 H 358" stroke="#d3dbca" stroke-width="12"/><path d="M-8 190 H 358" stroke="#ffffff" stroke-width="8"/>',
+      '      </g>',
+      '      <text class="gdRd" x="268" y="89" text-anchor="middle">星湖街</text>',
+      '      <text class="gdRd" x="212" y="34" transform="rotate(90 216 34)">文体路</text>',
+      '      <text class="gdRd" x="34" y="193">文华里</text>',
+      // 路线
+      '      <path d="M 52 238 L 78 238 Q 94 238 94 224 L 94 198 Q 94 190 102 190 L 204 190 Q 212 190 212 182 L 212 156 Q 212 148 204 147 L 150 146" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" opacity=".9"/>',
+      '      <path id="gdRoute" class="gdRoute" d="M 52 238 L 78 238 Q 94 238 94 224 L 94 198 Q 94 190 102 190 L 204 190 Q 212 190 212 182 L 212 156 Q 212 148 204 147 L 150 146" fill="none" stroke="#0e7a52" stroke-width="4.2" stroke-linecap="round" stroke-dasharray="9 7"/>',
+      '      <circle r="5" fill="#ffffff" stroke="#0e7a52" stroke-width="2.4">',
+      '        <animateMotion dur="7s" repeatCount="indefinite" rotate="0" keyPoints="0;1" keyTimes="0;1" calcMode="linear"><mpath xlink:href="#gdRoute"/></animateMotion>',
+      '      </circle>',
+      // 我的位置
+      '      <circle cx="52" cy="238" r="7" fill="#2f7df6" opacity=".35"><animate attributeName="r" values="7;24" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".38;0" dur="2.4s" repeatCount="indefinite"/></circle>',
+      '      <circle cx="52" cy="238" r="6.4" fill="#2f7df6" stroke="#ffffff" stroke-width="2.6"/>',
+      '      <rect x="23" y="250" width="58" height="18" rx="9" fill="#ffffff" filter="url(#gdBubSh)"/>',
+      '      <text class="gdLb gdLbBl" x="52" y="262.4" text-anchor="middle">我的位置</text>',
+      // 门店气泡
+      '      <g filter="url(#gdBubSh)">',
+      '        <rect x="92" y="54" width="120" height="42" rx="12" fill="#ffffff"/>',
+      '        <path d="M144 95 L150 103 L156 95 Z" fill="#ffffff"/>',
+      '      </g>',
+      '      <text class="gdBubT" x="152" y="72.5" text-anchor="middle">明日之星台球厅</text>',
+      '      <text class="gdBubS" x="152" y="87.5" text-anchor="middle">距你 1.2 km · 约 5 分钟</text>',
+      // 门店 pin
+      '      <g filter="url(#gdPinSh)">',
+      '        <path d="M150 146 C 139 133 135 126 135 120 A 15 15 0 1 1 165 120 C 165 126 161 133 150 146 Z" fill="#0d5c3f" stroke="#ffffff" stroke-width="2.6"/>',
+      '      </g>',
+      '      <circle cx="150" cy="120" r="7" fill="#ffffff"/>',
+      '      <circle cx="150" cy="120" r="3.6" fill="#0d5c3f"/>',
+      '    </svg>',
+      '    <div class="gdChip">驾车 ' + esc(STORE.dist) + ' · 约 ' + esc(STORE.drive) + '</div>',
+      '    <div class="gdMark">示意地图</div>',
+      '  </div>',
+      '  <div class="gdInfo">',
+      '    <div class="gdInfoTop"><div class="gdName">' + esc(STORE.name) + '</div><div class="gdOpen"><i></i>营业中</div></div>',
+      '    <div class="gdAddr">' + esc(STORE.addr) + '</div>',
+      '    <div class="gdAddrSub">' + esc(STORE.addrHint) + ' · 距你 ' + esc(STORE.dist) + '</div>',
+      '    <div class="gdActs">',
+      '      <button type="button" class="gdAct" id="gdCopy">复制地址</button>',
+      '      <a class="gdAct" href="tel:' + STORE.phoneRaw + '">电话 ' + esc(STORE.phone) + '</a>',
+      '    </div>',
+      '  </div>',
+      '  <div class="gdNavHead"><span>一键导航到店</span><em>将打开对应地图 App / 网页</em></div>',
+      '  <div class="gdNavRow">',
+      '    <a class="gdNav" data-nav="amap" href="' + esc(u.amap) + '" target="_blank" rel="noopener"><i class="gdIc gdIcAmap">高</i><b>高德地图</b><small>驾车 · 公交 · 步行</small></a>',
+      '    <a class="gdNav" data-nav="baidu" href="' + esc(u.baidu) + '" target="_blank" rel="noopener"><i class="gdIc gdIcBaidu">百</i><b>百度地图</b><small>驾车 · 公交 · 步行</small></a>',
+      '    <a class="gdNav" data-nav="qq" href="' + esc(u.qq) + '" target="_blank" rel="noopener"><i class="gdIc gdIcQq">腾</i><b>腾讯地图</b><small>驾车 · 公交 · 步行</small></a>',
+      '  </div>',
+      '  <div class="gdTip">全程约 ' + esc(STORE.dist) + ' · 驾车约 ' + esc(STORE.drive) + ' · 步行约 ' + esc(STORE.walk) + '</div>',
+      '</div>'
+    ].join('\n');
+  }
+  function renderGuide(el) {
+    el.innerHTML = guideMarkup();
+    const btn = el.querySelector('#gdCopy');
+    if (btn) btn.addEventListener('click', () => copyText(STORE.name + '（' + STORE.addr + ' ' + STORE.addrHint + '）', '地址已复制，可粘贴到地图 App 搜索'));
+  }
+  SCREENS.guide = async function () {
+    resetStage();
+    const rows = await getTpl('guide');
+    const hits = [
+      HIT_BACK(() => go('mytab', {}, { replace: true })),
+      { x: 24, y: 672, w: 342, h: 56, onTap: () => go('mytab', {}, { replace: true }) }
+    ];
+    await paint('guide', rows, { hits, extra: () => renderGuide(fxEl) });   // 渲染在 #fx（z-index 20，位于 #hits 之上），保证地图/导航/复制按钮可点击
+  };
+
   SCREENS.blocked = async function () {
     resetStage();
     const rows = await getTpl('blocked');

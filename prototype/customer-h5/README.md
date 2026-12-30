@@ -1,4 +1,4 @@
-# 明月台球 · 顾客端后端（Node 22 可运行参考实现）
+# 明日之星 · 顾客端后端（Node 22 可运行参考实现）
 
 按 `F:\明月之梦\明月台球-顾客端与管理员端.pdf` 的 **84 屏原型** + 团队 `docs/decisions.md` 口径实现的顾客端后端与算法。
 同一套口径已用 Spring Boot 同步进 `rising-star-billiards-system/backend`（见 `docs/customer-portal.md`）；本目录是**不依赖任何外部服务、可直接运行/测试**的等价实现，用于验证算法与对照验收。

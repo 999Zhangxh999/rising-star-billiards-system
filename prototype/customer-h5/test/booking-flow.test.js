@@ -15,7 +15,7 @@ test('首页、门店与 2.5D 选台地图：状态由占用实时推导', async
   assert.equal(a.user.phoneAuthorized, false)
 
   const home = ok(await a.get('/api/v1/customer/home'))
-  assert.equal(home.store.name, '明月台球')
+  assert.equal(home.store.name, '明日之星')
   assert.equal(home.store.statusText, '营业中')
   assert.equal(home.store.depositAmount, '20.00')
   assert.equal(home.store.holdMinutes, 30)

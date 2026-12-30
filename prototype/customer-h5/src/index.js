@@ -20,7 +20,7 @@ const timer = setInterval(() => {
 }, 2000)
 timer.unref?.()
 
-console.log(`明月台球 · 顾客端后端已启动：${info.url}  （健康检查 ${info.url}/api/v1/health）`)
+console.log(`明日之星 · 顾客端后端已启动：${info.url}  （健康检查 ${info.url}/api/v1/health）`)
 console.log(`数据库：${dbPath}`)
 console.log('演示账号：wx-login code = 1234(小林) / 5678(阿远) / 9012(老陈) / 5566(大刘)')
 
