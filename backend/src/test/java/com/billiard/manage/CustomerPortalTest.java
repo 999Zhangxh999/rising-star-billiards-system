@@ -146,7 +146,7 @@ class CustomerPortalTest {
         assertThat(home.get("store").get("statusText").asText()).isEqualTo("营业中");
         assertThat(home.get("store").get("depositAmount").asText()).isEqualTo("20.00");
         assertThat(home.get("store").get("holdMinutes").asInt()).isEqualTo(30);
-        assertThat(home.get("store").get("payMinutes").asInt()).isEqualTo(15);
+        assertThat(home.get("store").get("payMinutes").asInt()).isEqualTo(5);
         assertThat(home.get("notice").size()).isEqualTo(4);
         assertThat(home.get("bookingRules").size()).isEqualTo(3);
         assertThat(home.get("user").get("phoneAuthorized").asBoolean()).isTrue();
@@ -175,7 +175,7 @@ class CustomerPortalTest {
         assertThat(detail.get("typeLabel").asText()).isEqualTo("银腿中式八球");
         assertThat(detail.get("depositAmount").asText()).isEqualTo("20.00");
         assertThat(detail.get("holdMinutes").asInt()).isEqualTo(30);
-        assertThat(detail.get("payMinutes").asInt()).isEqualTo(15);
+        assertThat(detail.get("payMinutes").asInt()).isEqualTo(5);
         assertThat(detail.get("bookingRules").size()).isEqualTo(3);
 
         // 未授权手机号：能逛不能订
@@ -224,9 +224,9 @@ class CustomerPortalTest {
         assertThat(created.get("depositAmount").asText()).isEqualTo("20.00");
         assertThat(created.get("ticketNo").asText()).endsWith("-03");
         assertThat(created.get("paymentNo").asText()).startsWith("PAY");
-        assertThat(created.get("payDeadline").asText()).isEqualTo("2026-12-28T19:15:00+08:00");
-        assertThat(created.get("payRemainingSeconds").asInt()).isBetween(899, 900);
-        assertThat(created.get("payRemainingLabel").asText()).isIn("14:59", "15:00");
+        assertThat(created.get("payDeadline").asText()).isEqualTo("2026-12-28T19:05:00+08:00");
+        assertThat(created.get("payRemainingSeconds").asInt()).isBetween(299, 300);
+        assertThat(created.get("payRemainingLabel").asText()).isIn("04:59", "05:00");
         assertThat(created.get("canPay").asBoolean()).isTrue();
         assertThat(created.get("canCancel").asBoolean()).isFalse();
         assertThat(created.get("expiresAt").isNull()).isTrue();
@@ -234,8 +234,8 @@ class CustomerPortalTest {
         assertThat(created.get("typeLabel").asText()).isEqualTo("脸谱斯诺克");
         assertThat(created.get("name").asText()).isEqualTo("球友1234");
         assertThat(created.get("phoneLast4").asText()).isEqualTo("1234");
-        // 待支付不占台
-        assertThat(table(get(first, "/customer/map"), "03").get("state").asText()).isEqualTo("FREE");
+        // 待支付立即占台
+        assertThat(table(get(first, "/customer/map"), "03").get("state").asText()).isEqualTo("HELD");
 
         // 幂等：同键同体重放返回同一结果；同键异体 409；缺少键 422
         var again = call(first, "POST", "/customer/reservations", Map.of("tableId", "3"), 200, key);
@@ -247,7 +247,7 @@ class CustomerPortalTest {
         var noKeyRes = mvc.perform(noKey).andReturn().getResponse();
         assertThat(noKeyRes.getStatus()).isEqualTo(422);
         assertThat(json.readTree(noKeyRes.getContentAsByteArray()).get("code").asText()).isEqualTo("IDEMPOTENCY_KEY_REQUIRED");
-        // 同一顾客第二笔待支付允许创建（支付时按 DUPLICATE_ACTIVE 冲突）
+        // 在锁定的球台上完成支付
         var active = pay(first, created);
         assertThat(active.get("status").asText()).isEqualTo("ACTIVE");
 
@@ -276,7 +276,7 @@ class CustomerPortalTest {
         var others = get(second, "/customer/map");
         assertThat(table(others, "03").get("state").asText()).isEqualTo("RESERVED");
         assertThat(table(others, "03").get("stateText").asText()).isEqualTo("已预约");
-        assertThat(table(others, "03").get("reserverName").asText()).isEqualTo("球友1234");
+        assertThat(table(others, "03").get("reserverName").isNull()).isTrue();
         assertThat(table(others, "03").get("arriveBy").asText()).isEqualTo("19:30");
         assertThat(table(others, "03").get("blockReason").asText()).isEqualTo("TABLE_RESERVED");
         assertThat(table(others, "03").get("remainingSeconds").asInt()).isEqualTo(1800);
@@ -322,10 +322,10 @@ class CustomerPortalTest {
         clockIn();
         clock.set("23:50");
         var created = reserve(first, "3");
-        assertThat(created.get("payDeadline").asText()).isEqualTo("2026-12-29T00:00:00+08:00");
-        assertThat(created.get("payDeadlineLabel").asText()).isEqualTo("00:00");
-        assertThat(created.get("payRemainingSeconds").asInt()).isEqualTo(600);
-        assertThat(created.get("payRemainingLabel").asText()).isEqualTo("10:00");
+        assertThat(created.get("payDeadline").asText()).isEqualTo("2026-12-28T23:55:00+08:00");
+        assertThat(created.get("payDeadlineLabel").asText()).isEqualTo("23:55");
+        assertThat(created.get("payRemainingSeconds").asInt()).isEqualTo(300);
+        assertThat(created.get("payRemainingLabel").asText()).isEqualTo("05:00");
 
         var paid = pay(first, created);
         assertThat(paid.get("status").asText()).isEqualTo("ACTIVE");
@@ -369,16 +369,19 @@ class CustomerPortalTest {
         clockIn();
         String third = raw("", "POST", "/auth/wx-login", Map.of("code", "9012"), 200, Store.id())
                 .get("data").get("accessToken").asText();
-        // 抢付：同一球台两笔待支付，先付成立，后付冲突退款
+        // 旧支付回调必须退款，不得释放后来者的占用。
         var firstTry = reserve(first, "5");
+        assertThat(call(second, "POST", "/customer/reservations", Map.of("tableId","5"), 409).asText())
+                .isEqualTo("TABLE_NOT_AVAILABLE");
+        post(first, "/customer/payments/" + firstTry.get("paymentNo").asText() + "/cancel", Map.of());
         var otherTry = reserve(second, "5");
         var winner = pay(second, otherTry);
         assertThat(winner.get("status").asText()).isEqualTo("ACTIVE");
         var loser = pay(first, firstTry);
         assertThat(loser.get("status").asText()).isEqualTo("PAY_CONFLICT");
         assertThat(loser.get("statusText").asText()).isEqualTo("未订到台");
-        assertThat(loser.get("conflictReason").asText()).isEqualTo("TABLE_RESERVED");
-        assertThat(loser.get("conflictText").asText()).isEqualTo("该球台刚刚已被其他顾客预约");
+        assertThat(loser.get("conflictReason").asText()).isEqualTo("PAY_TIMEOUT");
+        assertThat(loser.get("conflictText").asText()).isEqualTo("支付超时，本次预约未成立");
         assertThat(loser.get("refundStatus").asText()).isEqualTo("SUCCESS");
         assertThat(loser.get("depositState").asText()).isEqualTo("REFUNDED");
         assertThat(loser.get("expiresAt").isNull()).isTrue();
@@ -389,13 +392,11 @@ class CustomerPortalTest {
         assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order WHERE booking_id=?",
                 Integer.class, firstTry.get("bookingId").asText())).isOne();
 
-        // 同一顾客已有有效预约：第二笔支付冲突（两笔先都停在待支付，再分别支付）
-        var dupTry = reserve(first, "7");
-        var active = pay(first, reserve(first, "6"));
+        var hold = reserve(first, "6");
+        assertThat(call(first, "POST", "/customer/reservations", Map.of("tableId","7"), 409).asText())
+                .isEqualTo("USER_HAS_ACTIVE_BOOKING");
+        var active = pay(first, hold);
         assertThat(active.get("status").asText()).isEqualTo("ACTIVE");
-        var duplicate = pay(first, dupTry);
-        assertThat(duplicate.get("conflictReason").asText()).isEqualTo("DUPLICATE_ACTIVE");
-        assertThat(duplicate.get("conflictText").asText()).isEqualTo("你已有一笔有效预约，本次未订到台");
         assertThat(call(first, "POST", "/customer/reservations", Map.of("tableId", "4"), 409).asText())
                 .isEqualTo("USER_HAS_ACTIVE_BOOKING");
         assertThat(table(get(second, "/customer/map"), "06").get("state").asText()).isEqualTo("RESERVED");
@@ -409,7 +410,7 @@ class CustomerPortalTest {
         assertThat(paused.get("refundStatus").asText()).isEqualTo("SUCCESS");
         assertThat(post(first, "/dev/staff/tables/8/resume", Map.of()).get("reservationPaused").asBoolean()).isFalse();
 
-        // 支付超时：15 分钟后先被关闭，再支付回调按超时冲突
+        // 支付超时：5 分钟后先被关闭，再支付回调按超时冲突
         var lateTry = reserve(third, "9");
         clock.advanceMinutes(16);
         assertThat(get(third, "/customer/reservations/" + lateTry.get("bookingId").asText()).get("status").asText())
@@ -442,7 +443,7 @@ class CustomerPortalTest {
         assertThat(table(map, "11").get("blockReason").asText()).isEqualTo("TABLE_IN_USE");
         assertThat(table(map, "11").get("action").asText()).isEqualTo("NONE");
         assertThat(table(map, "05").get("state").asText()).isEqualTo("RESERVED");
-        assertThat(table(map, "05").get("reserverName").asText()).isEqualTo("球友5678");
+        assertThat(table(map, "05").get("reserverName").isNull()).isTrue();
         assertThat(table(map, "03").get("state").asText()).isEqualTo("FREE");
     }
 
@@ -533,7 +534,7 @@ class CustomerPortalTest {
         assertThat(call(first, "POST", "/dev/staff/appeals/" + appeal.get("appealId").asText() + "/resolve",
                 Map.of("result", "REJECTED"), 409).asText()).isEqualTo("APPEAL_ALREADY_RESOLVED");
 
-        // 驳回：维持押金扣除，7 天内仍可再次申诉
+        // 驳回后不可再次申诉
         var another = pay(second, reserve(second, "7"));
         String otherId = another.get("bookingId").asText();
         clock.advanceMinutes(31);
@@ -544,7 +545,9 @@ class CustomerPortalTest {
         assertThat(rejected.get("statusText").asText()).isEqualTo("未通过");
         var stillForfeited = get(second, "/customer/reservations/" + otherId);
         assertThat(stillForfeited.get("depositState").asText()).isEqualTo("FORFEITED");
-        assertThat(stillForfeited.get("canAppeal").asBoolean()).isTrue();
+        assertThat(stillForfeited.get("canAppeal").asBoolean()).isFalse();
+        assertThat(call(second, "POST", "/customer/reservations/" + otherId + "/appeals",
+                Map.of("reason", "OVERDUE_DISPUTE"), 409).asText()).isEqualTo("APPEAL_REJECTED");
 
         // 超过 7 天申诉期
         clock.advanceMinutes(8 * 24 * 60);
@@ -554,6 +557,21 @@ class CustomerPortalTest {
                 Map.of("reason", "OVERDUE_DISPUTE"), 409).asText()).isEqualTo("APPEAL_WINDOW_CLOSED");
         assertThat(call(first, "POST", "/dev/staff/appeals/NOPE/resolve", Map.of("result", "ACCEPTED"), 404).asText())
                 .isEqualTo("APPEAL_NOT_FOUND");
+    }
+
+    @Test
+    void sandboxRefundConfirmationOffsetsAnApprovedDisputeOnlyOnce() throws Exception {
+        clockIn();
+        var booking = pay(first, reserve(first, "1"));
+        String id = booking.get("bookingId").asText();
+        clock.advanceMinutes(31);
+        var appeal = post(first, "/customer/reservations/" + id + "/appeals", Map.of("reason","OVERDUE_DISPUTE"));
+        post(first,"/dev/refund-mode",Map.of("mode","REFUNDING"));
+        call(boss,"PATCH","/admin/appeals/" + appeal.get("appealId").asText(),Map.of("result","ACCEPTED"),200);
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("20.00");
+        for (int i=0; i<2; i++) post(first, "/dev/refunds/" + id + "/simulate-success", Map.of());
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("0.00");
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order", Integer.class)).isOne();
     }
 
     @Test
@@ -665,9 +683,9 @@ class CustomerPortalTest {
             assertThat(table(map, code).get("occupiedSinceLabel").asText()).isNotBlank();
         }
         assertThat(table(map, "04").get("state").asText()).isEqualTo("RESERVED");
-        assertThat(table(map, "04").get("reserverName").asText()).isEqualTo("阿远");
-        assertThat(table(map, "09").get("reserverName").asText()).isEqualTo("老陈");
-        assertThat(table(map, "10").get("reserverName").asText()).isEqualTo("大刘");
+        assertThat(table(map, "04").get("reserverName").isNull()).isTrue();
+        assertThat(table(map, "09").get("reserverName").isNull()).isTrue();
+        assertThat(table(map, "10").get("reserverName").isNull()).isTrue();
         assertThat(table(map, "08").get("state").asText()).isEqualTo("PAUSED");
         assertThat(table(map, "03").get("state").asText()).isEqualTo("FREE");
         assertThat(table(map, "06").get("state").asText()).isEqualTo("FREE");
@@ -711,8 +729,10 @@ class CustomerPortalTest {
         db.update("UPDATE booking SET status='CANCELLED' WHERE status='ACTIVE'");
         var pending = reserve(first, "06");
         assertThat(pending.get("status").asText()).isEqualTo("WAIT_PAY");
+        assertThat(call(first, "POST", "/dev/store/close", Map.of(), 409).asText()).isEqualTo("BUSINESS_DAY_NOT_ENDED");
+        clock.advanceMinutes(1440);
         var closed = post(first, "/dev/store/close", Map.of());
-        assertThat(closed.get("closedPending").asInt()).isOne();
+        assertThat(closed.get("closedPending").asInt()).isZero();
         assertThat(get(first, "/customer/reservations/" + pending.get("bookingId").asText()).get("status").asText())
                 .isEqualTo("PAY_CLOSED");
         assertThat(get(first, "/customer/home").get("store").get("statusText").asText()).isEqualTo("休息中");

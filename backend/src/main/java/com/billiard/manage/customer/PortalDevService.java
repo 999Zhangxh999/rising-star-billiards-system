@@ -25,12 +25,13 @@ import static com.billiard.manage.common.BusinessError.*;
 
 /**
  * 演示 / 模拟接口（仅 dev、test 环境）：对应原型里「吧台 / 门店」一侧的动作。
- *  - 服务端时钟设置与快进（验证 23:50 支付截止 24:00、倒计时到期）
+ *  - 服务端时钟设置与快进（验证 23:58 支付截止 24:00、倒计时到期）
  *  - 开班 / 收班（对应「未打卡不可预约」）
  *  - 吧台验券、现场开台、暂停/恢复预约、处理申诉
  *  - 退款模式（SUCCESS 立即到账 / REFUNDING 原路退回中）、押金配置、重置演示数据
  */
 @Service
+@org.springframework.context.annotation.Conditional(MemorySandbox.class)
 public class PortalDevService {
     private static final List<String> WIPE_TABLES = List.of(
             "booking_appeal", "table_occupancy", "consumption_order", "refund_order", "payment_order",
@@ -155,8 +156,9 @@ public class PortalDevService {
         }
         if (mapper.countInUse() > 0) throw new BusinessError(409, "TABLE_IN_USE", "尚有使用中的球台，不能收班");
         int pending = mapper.countPendingInDay(day.id());
-        mapper.closePendingInDay(day.id());
-        mapper.closePendingPaymentsInDay(day.id());
+        check(!t.isBefore(day.businessDate().plusDays(1).atStartOfDay()),
+                "BUSINESS_DAY_NOT_ENDED", "当天24:00前不能收班");
+        bookings.closePending(day.id());
         check(mapper.closeDay(day.id(), t) == 1, "BUSINESS_DAY_CLOSED", "已收班");
         mapper.clockOutDay(day.id(), t);
         store.audit("staff01", "CLOSE_DAY", day.id(), null, "CLOSED", "已清台、无使用中球台、确认收班");
@@ -237,7 +239,22 @@ public class PortalDevService {
 
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> resolveAppeal(String appealId, String result, String note) {
-        return portal.resolveAppeal(appealId, result, note, "staff01");
+        var response = portal.resolveAppeal(appealId, result, note, "staff01");
+        var booking = mapper.appeal(appealId).bookingId();
+        if ("ACCEPTED".equals(response.get("status"))) confirmRefund(booking);
+        return response;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> confirmRefund(String bookingId) {
+        store.maintenance(() -> {
+            if (mapper.confirmRefund(bookingId) == 1) {
+                store.audit("system", "REFUND_CONFIRMED", bookingId, "REFUNDING", "SUCCESS", "仅沙盒模拟到账");
+            }
+            bookings.offsetRefund(bookingId);
+            check(bookings.refunded(bookingId), "REFUND_NOT_FOUND", "没有可确认的退款");
+        });
+        return PortalService.map("bookingId", bookingId, "refundStatus", "SUCCESS");
     }
 
     /* ------------------------------ 重置演示数据 ------------------------------ */
@@ -251,12 +268,21 @@ public class PortalDevService {
     @Transactional(rollbackFor = Exception.class)
     public Map<String, Object> reset() {
         if (clock instanceof AdjustableClock adjustable) adjustable.reset();
+        check(Boolean.TRUE.equals(jdbc.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)
+                c -> c.getMetaData().getURL().startsWith("jdbc:h2:mem:"))), "RESET_FORBIDDEN", "仅限内存沙盒");
+        jdbc.update("DELETE FROM table_transfer");
+        jdbc.update("DELETE FROM consumption_order WHERE source_group_id IS NOT NULL");
         for (String table : WIPE_TABLES) jdbc.update("DELETE FROM " + table);
         jdbc.update("UPDATE billiard_table SET reservation_paused = CASE WHEN code='08' THEN TRUE ELSE FALSE END, enabled=TRUE");
         jdbc.update("UPDATE store_config SET deposit_amount=20.00, refund_mode='SUCCESS' WHERE id=1");
         var now = store.now();
         seed(now);
         return PortalService.map("reset", true, "serverTime", now);
+    }
+
+    private LocalDateTime capToday(LocalDateTime target, LocalDate today) {
+        var end = today.plusDays(1).atStartOfDay();
+        return target.isBefore(end) ? target : end;
     }
 
     private void seed(LocalDateTime now) {
@@ -301,7 +327,7 @@ public class PortalDevService {
             jdbc.update("""
                     INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,expires_at,deposit_amount)
                     VALUES(?,?,?,?,?,'ACTIVE',?,?,?,20.00)
-                    """, id, dayId, tableId, o[1], o[2], paidAt.minusMinutes(1), paidAt.minusMinutes(1).plusMinutes(15), paidAt.plusMinutes(30));
+                    """, id, dayId, tableId, o[1], o[2], paidAt.minusMinutes(1), capToday(paidAt.minusMinutes(1).plusMinutes(BookingService.PAY_MINUTES), today), capToday(paidAt.plusMinutes(30), today));
             jdbc.update("INSERT INTO payment_order(payment_no,booking_id,amount,status,paid_at) VALUES(?,?,20.00,'SUCCESS',?)",
                     payNo, id, paidAt);
             jdbc.update("INSERT INTO table_occupancy(table_id,kind,ref_id) VALUES(?,?,?)", tableId, "BOOKING", id);
@@ -337,7 +363,7 @@ public class PortalDevService {
                     INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,expires_at,
                         timed_out_at,cancelled_at,fulfilled_at,deposit_amount,deposit_revenue)
                     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,20.00,?)
-                    """, id, histDayId, tableId, "wx-1234", "小林", status, createdAt, createdAt.plusMinutes(15),
+                    """, id, histDayId, tableId, "wx-1234", "小林", status, createdAt, createdAt.plusMinutes(BookingService.PAY_MINUTES),
                     expiresAt, timedOutAt, cancelledAt, fulfilledAt, revenue == null ? null : new java.math.BigDecimal(revenue));
             jdbc.update("INSERT INTO payment_order(payment_no,booking_id,amount,status,paid_at) VALUES(?,?,20.00,'SUCCESS',?)",
                     payNo, id, paidAt);

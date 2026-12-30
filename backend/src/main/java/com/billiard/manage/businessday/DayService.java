@@ -68,8 +68,10 @@ public class DayService {
         var day = requireDuty(actor);
         validate(confirm.allTablesCleared() && confirm.noTablesInUse() && confirm.lightsOff(),
                 "CONFIRMATION_REQUIRED", "请确认已清台、无使用中球台、台灯全关");
-        tables.requireEmpty();
         var now = store.now();
+        check(!now.isBefore(day.businessDate().plusDays(1).atStartOfDay()),
+                "BUSINESS_DAY_NOT_ENDED", "当天24:00前不能收班");
+        tables.requireEmpty();
         check(mapper.close(day.id(), now) == 1, "BUSINESS_DAY_CLOSED", "已收班");
         mapper.clockOut(day.id(), now);
         store.audit(actor, "CLOSE_DAY", day.id(), null, "CLOSED", "已清台、无使用中球台、台灯全关");

@@ -26,7 +26,7 @@ try {
     Write-Host "staff01  $env:STAFF_PASSWORD"
     Write-Host "admin01  $env:ADMIN_PASSWORD"
     Write-Host "http://127.0.0.1:$Port/swagger-ui.html"
-    $options = @('-f','backend/pom.xml','spring-boot:test-run')
+    $options = @('-f','backend/pom.xml','clean','spring-boot:test-run')
     if ($Settings) { $options += @('-s', $Settings) }
     & mvn @options
     if ($LASTEXITCODE) { throw "Maven failed: $LASTEXITCODE" }

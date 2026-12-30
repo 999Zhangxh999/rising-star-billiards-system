@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/dev")
 @Profile("(dev | test) & !prod")
+@org.springframework.context.annotation.Conditional(MemorySandbox.class)
 public class PortalDevController {
     record Verify(String tail, String tableCode, Boolean late) {}
     record Resolve(String result, String note) {}
@@ -83,6 +84,11 @@ public class PortalDevController {
     @PostMapping("/staff/appeals/{id}/resolve")
     Api<?> resolve(@PathVariable String id, @RequestBody Resolve input) {
         return Api.ok(dev.resolveAppeal(id, input.result(), input.note()));
+    }
+
+    @PostMapping("/refunds/{bookingId}/simulate-success")
+    Api<?> confirmRefund(@PathVariable String bookingId) {
+        return Api.ok(dev.confirmRefund(bookingId));
     }
 
     @PostMapping("/reset")

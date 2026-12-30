@@ -90,3 +90,44 @@ describe('admin contracts', () => {
     expect(new Set(requests.map(r => r.headers['Idempotency-Key'])).size).toBe(5)
   })
 })
+
+describe('staff session operations', () => {
+  it('uses the consumption ID, explicit switches and retry keys', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    const key = '11111111-2222-4333-8444-555555555555'
+    const offer = { name: '一小时', channel: 'MEITUAN' as const, minutes: 60, faceAmount: '30.00' }
+    await api.staff.packages()
+    await api.staff.allPackages()
+    await api.staff.createPackage(offer)
+    await api.staff.editPackage('mt3', { enabled: false })
+    await api.staff.transfer('order', '1', '2', key)
+    await api.staff.setContinuation('order', false)
+    expect(requests.map(r => [r.method, r.path, r.body])).toEqual([
+      ['GET', '/api/v1/staff/group-packages', undefined],
+      ['GET', '/api/v1/staff/group-packages?includeDisabled=true', undefined],
+      ['POST', '/api/v1/staff/group-packages', offer],
+      ['PATCH', '/api/v1/staff/group-packages/mt3', { enabled: false }],
+      ['POST', '/api/v1/staff/consumptions/order/transfer', { fromTableId: '1', toTableId: '2' }],
+      ['PATCH', '/api/v1/staff/consumptions/order/continuation', { continueAsRegular: false }],
+    ])
+    expect(requests[4].headers['Idempotency-Key']).toBe(key)
+  })
+})
+
+it('isolates appeal routes by role and sends explicit day, filters and retry keys', async () => {
+  const { api, requests } = harness(() => response('OK'))
+  const key = '11001100-2222-4333-8444-555555555555'
+  await api.admin.bookings({ businessDayId: 'd 1', status: 'PAY_CLOSED', page: 2 })
+  await api.staff.appeals({ status: 'PENDING' })
+  await api.admin.appealDetail('a')
+  await api.staff.resolveAppeal('a', { result: 'ACCEPTED', note: '已核对' }, key)
+  await api.customer.appeal('b', { reason: 'OVERDUE_DISPUTE' })
+  await api.customer.cancelPayment('PAY01')
+  expect(requests.map(r => r.path)).toEqual([
+    '/api/v1/admin/reservations?businessDayId=d%201&status=PAY_CLOSED&page=2',
+    '/api/v1/staff/appeals?status=PENDING', '/api/v1/admin/appeals/a',
+    '/api/v1/staff/appeals/a', '/api/v1/customer/reservations/b/appeals', '/api/v1/customer/payments/PAY01/cancel',
+  ])
+  expect(requests[3].method).toBe('PATCH')
+  expect(requests[3].headers['Idempotency-Key']).toBe(key)
+})

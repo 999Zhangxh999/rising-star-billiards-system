@@ -6,8 +6,9 @@ import org.apache.ibatis.annotations.*;
 @Mapper
 interface TableMapper {
     String READ = """
-        SELECT t.*,o.kind,o.ref_id FROM billiard_table t
+        SELECT t.*,o.kind,o.ref_id,CASE WHEN b.status='WAIT_PAY' THEN TRUE ELSE FALSE END AS pending_payment FROM billiard_table t
         LEFT JOIN table_occupancy o ON t.id=o.table_id
+        LEFT JOIN booking b ON o.kind='BOOKING' AND b.id=o.ref_id
         """;
 
     @Select(READ + " ORDER BY t.code")

@@ -42,6 +42,9 @@ public class StaffSocket extends TextWebSocketHandler implements WebSocketConfig
                 sessions.put(session.getId(), new ConcurrentWebSocketSessionDecorator(session, 2000, 65536));
                 return;
             }
+        } catch (org.springframework.data.redis.RedisConnectionFailureException unavailable) {
+            session.close(CloseStatus.SERVER_ERROR);
+            return;
         } catch (BusinessError invalid) {
             // Expired and previously consumed tickets are both rejected.
         }

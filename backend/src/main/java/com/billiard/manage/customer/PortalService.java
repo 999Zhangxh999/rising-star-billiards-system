@@ -38,7 +38,8 @@ public class PortalService {
     private static final Duration APPEAL_WINDOW = Duration.ofDays(PortalPolicy.APPEAL_WINDOW_DAYS);
 
     private static final Map<String, List<String>> TABS = Map.of(
-            "ALL", List.of("ACTIVE", "FULFILLED", "FULFILLED_LATE", "CANCELLED", "TIMED_OUT", "PAY_CONFLICT"),
+            "WAIT_PAY", List.of("WAIT_PAY"), "PAY_CLOSED", List.of("PAY_CLOSED"),
+            "ALL", List.of("WAIT_PAY", "PAY_CLOSED", "ACTIVE", "FULFILLED", "FULFILLED_LATE", "CANCELLED", "TIMED_OUT", "PAY_CONFLICT"),
             "ACTIVE", List.of("ACTIVE"),
             "FULFILLED", List.of("FULFILLED", "FULFILLED_LATE"),
             "CANCELLED", List.of("CANCELLED"),
@@ -166,9 +167,9 @@ public class PortalService {
     Map<String, Object> activeSummary(String actor, LocalDateTime t) {
         var row = mapper.activeTicket(actor);
         if (row == null) return null;
-        int remaining = remainingSeconds(row.expiresAt(), t);
+        int remaining = remainingSeconds("WAIT_PAY".equals(row.status()) ? row.payDeadline() : row.expiresAt(), t);
         var type = PortalPolicy.tableType(row.tableType());
-        return map("bookingId", row.id(), "ticketNo", ticketNo(row), "tableId", row.tableId(),
+        return map("status", row.status(), "payDeadline", row.payDeadline(), "bookingId", row.id(), "ticketNo", ticketNo(row), "tableId", row.tableId(),
                 "tableCode", row.tableCode(), "typeLabel", type.label(), "ballKind", type.ballKind(),
                 "expiresAt", row.expiresAt(), "arriveBy", hhmm(row.expiresAt()),
                 "remainingSeconds", remaining, "remainingLabel", durationLabel(remaining),
@@ -191,7 +192,7 @@ public class PortalService {
                 "bookingRules", PortalPolicy.bookingRules(), "serverTime", t);
     }
 
-    /** 2.5D 选台地图：每张台的展示状态、谁在打（占用起止）、谁预约的（仅他人预约展示）。 */
+    /** 2.5D 选台地图：每张台的展示状态、谁在打（占用起止）、仅本人可见自己的预约称呼。 */
     private Map<String, Object> tableItem(PortalMapper.TableRow row, String actor, LocalDateTime t,
                                           boolean accepting, boolean phoneAuthorized, String myActiveId) {
         var type = PortalPolicy.tableType(row.tableType());
@@ -199,6 +200,7 @@ public class PortalService {
         String state;
         String reserverName = null;
         LocalDateTime reserverExpires = null;
+        boolean pending = false;
         if (!row.enabled()) {
             state = "CLOSED";
         } else if (kind != null && !"BOOKING".equals(kind)) {
@@ -207,7 +209,8 @@ public class PortalService {
             var b = mapper.ticket(row.refId());
             boolean mine = b != null && b.customerId().equals(actor);
             state = mine ? "HELD" : "RESERVED";
-            reserverName = b == null ? null : b.name();
+            pending = b != null && "WAIT_PAY".equals(b.status());
+            reserverName = mine ? b.name() : null;
             reserverExpires = b == null ? null : b.expiresAt();
         } else if (row.reservationPaused()) {
             state = "PAUSED";
@@ -244,7 +247,7 @@ public class PortalService {
         return map("id", row.tableId(), "code", row.tableCode(), "typeCode", type.code(), "typeLabel", type.label(),
                 "ballKind", type.ballKind(), "mapX", row.mapX(), "mapY", row.mapY(),
                 "enabled", row.enabled(), "reservationPaused", row.reservationPaused(),
-                "state", state, "stateText", PortalPolicy.TABLE_STATE_TEXT.get(state),
+                "state", state, "pendingPayment", pending, "stateText", pending ? "待支付锁台" : PortalPolicy.TABLE_STATE_TEXT.get(state),
                 "canReserve", canReserve, "blockReason", blockReason, "action", action,
                 "reserverName", reserverName,
                 "expiresAt", reserved ? reserverExpires : null,
@@ -307,11 +310,11 @@ public class PortalService {
     static List<String> availableAppealReasons(PortalMapper.TicketRow row, LocalDateTime now, boolean hasOpenAppeal) {
         List<String> reasons = new ArrayList<>();
         if (hasOpenAppeal) return reasons;
-        if ("TIMED_OUT".equals(row.status())) {
+        if ("TIMED_OUT".equals(row.status()) && row.refundId() == null) {
             LocalDateTime since = row.timedOutAt() != null ? row.timedOutAt() : row.expiresAt();
-            if (since != null && Duration.between(since, now).compareTo(APPEAL_WINDOW) <= 0) reasons.add("OVERDUE_DISPUTE");
+            if (since != null && !now.isBefore(since) && Duration.between(since, now).compareTo(APPEAL_WINDOW) <= 0) reasons.add("OVERDUE_DISPUTE");
         }
-        if (row.refundId() != null && row.refundCreatedAt() != null
+        if (row.refundId() != null && row.refundCreatedAt() != null && !now.isBefore(row.refundCreatedAt())
                 && Duration.between(row.refundCreatedAt(), now).compareTo(APPEAL_WINDOW) <= 0) {
             reasons.add("REFUND_NOT_RECEIVED");
         }
@@ -335,13 +338,14 @@ public class PortalService {
         if ("WAIT_PAY".equals(row.status())) depositStateText = "待支付";
         if ("PAY_CLOSED".equals(row.status())) depositStateText = "未支付";
         var appeal = mapper.latestAppeal(row.id());
-        boolean hasOpenAppeal = appeal != null && "PENDING".equals(appeal.status());
+        boolean hasOpenAppeal = appeal != null && !"ACCEPTED".equals(appeal.status());
         Integer remaining = "ACTIVE".equals(row.status()) ? remainingSeconds(row.expiresAt(), t) : null;
         Integer payRemaining = "WAIT_PAY".equals(row.status()) ? remainingSeconds(row.payDeadline(), t) : null;
         String phone = row.phone() == null ? "" : row.phone();
         List<String> reasons = availableAppealReasons(row, t, hasOpenAppeal);
         return map(
-                "bookingId", row.id(), "ticketNo", ticketNo,
+                "bookingId", row.id(), "ticketNo", ticketNo, "businessDayId", row.businessDayId(),
+                "maskedPhone", null, "depositRevenue", null, "refundOrderNo", row.refundId(), "mockPay", true,
                 "businessDate", row.businessDate(), "dateLabel", dateLabel(row.businessDate()),
                 "tableId", row.tableId(), "tableCode", row.tableCode(),
                 "typeCode", type.code(), "typeLabel", type.label(), "ballKind", type.ballKind(),
@@ -406,7 +410,7 @@ public class PortalService {
         }
     }
 
-    /** 我的票根 / 我的预约列表（不含待支付与未支付关闭的单），按 tab 筛选并分页。 */
+    /** 我的票根 / 我的预约列表（全部八种状态），按 tab 筛选并分页。 */
     public Map<String, Object> list(String actor, String tabInput, String pageInput, String sizeInput) {
         var t = store.now();
         bookings.expire();
@@ -469,7 +473,7 @@ public class PortalService {
         }
         if (!availableAppealReasons(b, t, false).contains(reason)) {
             if ("OVERDUE_DISPUTE".equals(reason)) {
-                if (!"TIMED_OUT".equals(b.status())) {
+                if (!"TIMED_OUT".equals(b.status()) || b.refundId() != null) {
                     throw new com.billiard.manage.common.BusinessError(409, "APPEAL_NOT_ALLOWED", "仅超时扣款的预约可提交该申诉");
                 }
                 throw new com.billiard.manage.common.BusinessError(409, "APPEAL_WINDOW_CLOSED",
@@ -483,6 +487,10 @@ public class PortalService {
                         "已超过 " + PortalPolicy.APPEAL_WINDOW_DAYS + " 天申诉期");
             }
             throw new com.billiard.manage.common.BusinessError(409, "APPEAL_NOT_ALLOWED", "该预约当前不支持此申诉原因");
+        }
+        var previous = mapper.latestAppeal(bookingId);
+        if (previous != null && "REJECTED".equals(previous.status())) {
+            throw new com.billiard.manage.common.BusinessError(409, "APPEAL_REJECTED", "该预约申诉已驳回，不可再次提交");
         }
         String id = Store.id();
         try {
@@ -501,12 +509,7 @@ public class PortalService {
         return map("items", items, "total", items.size(), "serverTime", t);
     }
 
-    /**
-     * 门店处理申诉（dev 模拟）。ACCEPTED 推动退款：
-     *  - 超时扣留后无退款单：补一笔全额退款（模拟网关直接成功），并把已扣留的押金收入清零
-     *  - 已有 REFUNDING 退款单：确认到账（SUCCESS）
-     * REJECTED 仅记录结果。
-     */
+    /** Approval initiates a refund. Only a confirmed refund offsets revenue. */
     public Map<String, Object> resolveAppeal(String appealId, String resultInput, String noteInput, String actor) {
         bookings.expire();
         var t = store.now();
@@ -522,23 +525,12 @@ public class PortalService {
         if (note != null && note.isEmpty()) note = null;
         validate(note == null || note.length() <= 200, "APPEAL_NOTE_TOO_LONG", "处理备注最多 200 字");
 
-        if ("ACCEPTED".equals(result)) {
-            var existing = mapper.refundOf(a.bookingId());
-            if (existing == null) {
-                var pay = mapper.paymentOfBooking(a.bookingId());
-                if (pay == null || pay.paidAt() == null) {
-                    throw new com.billiard.manage.common.BusinessError(409, "PAYMENT_REQUIRED", "尚未支付，无法退款");
-                }
-                mapper.insertAppealRefund(Store.id(), a.bookingId(), pay.paymentNo(), pay.amount(), t);
-                mapper.zeroRevenue(a.bookingId());
-                store.audit(actor, "REFUND", a.bookingId(), null, pay.amount(), "APPEAL");
-            } else if ("REFUNDING".equals(existing.status())) {
-                mapper.confirmRefund(a.bookingId());
-                store.audit(actor, "REFUND_CONFIRMED", a.bookingId(), "REFUNDING", "SUCCESS", "APPEAL");
-            }
-        }
         if (mapper.resolveAppeal(a.id(), result, t, actor, note) != 1) {
             throw new com.billiard.manage.common.BusinessError(409, "APPEAL_ALREADY_RESOLVED", "该申诉已处理");
+        }
+        if ("ACCEPTED".equals(result)) {
+            payments.refund(a.bookingId(), "APPEAL", actor);
+            bookings.offsetRefund(a.bookingId());
         }
         store.audit(actor, "APPEAL_RESOLVED", a.id(), "PENDING", result, note);
         var b = mapper.ticket(a.bookingId());

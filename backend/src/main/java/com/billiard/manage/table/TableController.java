@@ -34,6 +34,7 @@ class TableController {
     }
 
     private Api<?> list(String customer) {
+        bookings.expire();
         var now = store.now();
         var day = days.current();
         boolean accepting = day != null && day.accepts(now);

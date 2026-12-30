@@ -14,10 +14,10 @@ interface BookingMapper {
     @Select("SELECT * FROM booking WHERE business_day_id=#{day} ORDER BY created_at DESC,id")
     List<Booking> list(String day);
 
-    @Select("SELECT COUNT(*) FROM booking WHERE active_customer=#{customer}")
+    @Select("SELECT COUNT(*) FROM booking WHERE holding_customer=#{customer}")
     int active(String customer);
 
-    @Select("SELECT id FROM booking WHERE customer_id=#{customer} AND status='ACTIVE'")
+    @Select("SELECT id FROM booking WHERE holding_customer=#{customer}")
     String activeId(String customer);
 
     @Insert("""
@@ -61,16 +61,13 @@ interface BookingMapper {
     int fulfill(String id, LocalDateTime at);
 
     @Update("""
-        UPDATE booking SET status='FULFILLED_LATE', fulfilled_at=#{at}, deposit_revenue=deposit_amount
+        UPDATE booking SET status='FULFILLED_LATE', fulfilled_at=#{at}
         WHERE id=#{id} AND status='TIMED_OUT'
         """)
     int fulfillLate(String id, LocalDateTime at);
 
     @Update("UPDATE booking SET fulfilled_at=COALESCE(fulfilled_at,#{at}) WHERE id=#{id}")
     void stampFulfilled(String id, LocalDateTime at);
-
-    @Update("UPDATE booking SET status='PAY_CLOSED' WHERE id=#{id} AND status='WAIT_PAY'")
-    int closePay(String id);
 
     @Select("""
         SELECT b.* FROM booking b JOIN customer c ON c.id=b.customer_id

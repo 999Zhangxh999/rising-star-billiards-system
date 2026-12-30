@@ -22,6 +22,16 @@ public class Errors {
         return ResponseEntity.status(409).body(Api.error("VERSION_CONFLICT", "数据已变更或编号重复，请刷新"));
     }
 
+    @ExceptionHandler(org.springframework.data.redis.RedisConnectionFailureException.class)
+    ResponseEntity<Api<Void>> cacheUnavailable() {
+        return ResponseEntity.status(503).body(Api.error("SESSION_UNAVAILABLE", "登录服务暂时不可用，请稍后重试"));
+    }
+
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    ResponseEntity<Api<Void>> invalidFilter() {
+        return ResponseEntity.badRequest().body(Api.error("BAD_REQUEST", "请检查筛选值和参数类型"));
+    }
+
     @ExceptionHandler(Exception.class)
     ResponseEntity<Api<Void>> unexpected(Exception e) {
         if (e instanceof ErrorResponse error) {
