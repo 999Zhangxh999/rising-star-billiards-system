@@ -41,6 +41,11 @@ public class Store {
         return mapper.deposit();
     }
 
+    /** 退款受理结果模式：SUCCESS 立即到账 / REFUNDING 原路退回中（由门店配置，模拟网关按此返回）。 */
+    public String refundMode() {
+        return mapper.refundMode();
+    }
+
     public BigDecimal configure(String actor, String input) {
         var value = Money.parse(input);
         validate(value.signum() > 0, "AMOUNT_INVALID", "预约押金必须大于零");

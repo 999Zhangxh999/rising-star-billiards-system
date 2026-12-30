@@ -7,10 +7,13 @@ import com.billiard.manage.common.*;
 import com.billiard.manage.consumption.OrderService;
 import org.springframework.web.bind.annotation.*;
 
+/**
+ * 员工/后台侧预约接口。顾客侧 /customer/** 全部由 com.billiard.manage.customer.PortalController 提供
+ * （复用本服务的领域算法，返回顾客端票根视图）。
+ */
 @RestController
 @RequestMapping("/api/v1")
 class BookingController {
-    record Create(String tableId, String name) {}
     record Revenue(String amount, String reason) {}
     private final BookingService bookings;
     private final Store store;
@@ -20,21 +23,6 @@ class BookingController {
         this.bookings = bookings;
         this.store = store;
         this.days = days;
-    }
-
-    @PostMapping("/customer/reservations")
-    Api<?> create(Principal p, @RequestBody Create input) {
-        return store.write(p.getName(), input, () -> bookings.create(p.getName(), input.tableId, input.name));
-    }
-
-    @GetMapping("/customer/reservations/{id}")
-    Api<?> detail(Principal p, @PathVariable String id) {
-        return Api.ok(bookings.detail(p.getName(), id));
-    }
-
-    @PostMapping("/customer/reservations/{id}/cancel")
-    Api<?> cancel(Principal p, @PathVariable String id) {
-        return store.write(p.getName(), id, () -> bookings.cancel(p.getName(), id));
     }
 
     @GetMapping("/staff/reservations")

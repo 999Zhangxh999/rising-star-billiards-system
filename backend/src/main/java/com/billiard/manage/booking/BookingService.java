@@ -7,8 +7,12 @@ import com.billiard.manage.consumption.OrderService;
 import com.billiard.manage.payment.PaymentService;
 import com.billiard.manage.table.TableService;
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import static com.billiard.manage.booking.Booking.Status.*;
@@ -25,6 +29,9 @@ public class BookingService {
                          String refundStatus, LocalDateTime serverTime, boolean mockPay) {}
     public record Arrival(String bookingId, Booking.Status status, String consumptionOrderId,
                           String refundStatus) {}
+    private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
+    private static final DateTimeFormatter MMDD = DateTimeFormatter.ofPattern("MMdd");
+
     private final BookingMapper mapper;
     private final Store store;
     private final DayService days;
@@ -56,6 +63,7 @@ public class BookingService {
     }
 
     public Detail detail(String customer, String id) {
+        expire();
         return view(own(id, customer), false);
     }
 
@@ -95,51 +103,119 @@ public class BookingService {
         return auth.customer(b.customerId()).phone();
     }
 
+    /**
+     * 创建预约（待支付，不占台）：
+     *  - 必须先授权手机号（否则到店无法凭尾号验券）
+     *  - 门店营业中、球台开放且未暂停、未被占用
+     *  - 同一顾客同时最多一笔 ACTIVE 预约（待支付单不阻止再次下单，但支付时会按 DUPLICATE_ACTIVE 冲突退款）
+     *  - 支付截止 = 下单 + 15 分钟，且不超过当日 24:00
+     */
     public Detail create(String customer, String tableId, String name) {
         expire();
-        var day = days.current();
+        var me = auth.profile(customer);
         var now = store.now();
-        check(day != null && day.accepts(now), "BUSINESS_DAY_NOT_OPEN", "当前未开放当日预约");
-        var table = tables.get(tableId);
-        check(table.free(), "TABLE_NOT_AVAILABLE", "该台不可预约");
-        check(!table.reservationPaused(), "TABLE_RESERVATION_PAUSED", "该台暂停预约");
-        check(mapper.active(customer) == 0, "USER_HAS_ACTIVE_BOOKING", "已有有效预约");
-        String contact = name == null ? auth.customer(customer).nickname() : name.trim();
-        validate(contact.length() <= 64, "NAME_INVALID", "姓名最多 64 字");
-        var b = new Booking(Store.id(), day.id(), tableId, customer, contact, WAIT_PAY, now,
-                day.cap(now.plusMinutes(15)), null, null, store.deposit(), null);
+        String key = tableId == null ? "" : tableId.trim();
+        validate(!key.isEmpty(), "TABLE_REQUIRED", "请选择球台");
+        validate(me.phoneAuthorized() && me.phone() != null && !me.phone().isEmpty(),
+                "PHONE_NOT_AUTHORIZED", "请先授权微信手机号");
+        var day = days.current();
+        check(day != null && day.accepts(now), "BUSINESS_DAY_NOT_OPEN", "门店未营业，暂不可预约");
+        var table = tables.resolve(key);
+        check(table.enabled(), "TABLE_NOT_AVAILABLE", "该球台暂不开放");
+        check(!table.reservationPaused(), "TABLE_RESERVATION_PAUSED", "该球台暂停预约");
+        if (table.kind() != null) {
+            throw new BusinessError(409, "TABLE_NOT_AVAILABLE",
+                    "BOOKING".equals(table.kind()) ? "该球台已被预约" : "该球台正在使用中");
+        }
+        String activeId = mapper.activeId(customer);
+        if (activeId != null) {
+            throw new BusinessError(409, "USER_HAS_ACTIVE_BOOKING", "你已有一笔有效预约", Map.of("activeBookingId", activeId));
+        }
+        String contact = name == null || name.trim().isEmpty() ? me.nickname() : name.trim();
+        validate(contact.length() <= 64, "NAME_INVALID", "微信名最多 64 个字");
+        var b = new Booking(Store.id(), day.id(), table.id(), customer, contact, WAIT_PAY, now,
+                day.cap(now.plusMinutes(15)), null, null, store.deposit(), null, null, null, null);
         mapper.create(b);
         payments.create(b.id(), b.depositAmount());
+        store.audit(customer, "BOOKING_CREATED", b.id(), null, table.code(), null);
         return view(b, false);
     }
 
+    /**
+     * 支付成功（模拟网关回调）：
+     *  1. 幂等：已成立/已冲突/已关闭的预约重复回调直接返回当前结果，不会重复退款
+     *  2. 先判定全部失败原因（超时→收班→球台被占/被预约→暂停→停用→重复有效预约），任一命中即 PAY_CONFLICT 并全额退款
+     *  3. 全部通过：占用球台，保留截止 = 支付成功 + 30 分钟，且不超过当日 24:00
+     */
     public Detail paymentSuccess(String customer, String paymentNo) {
         expire();
-        var b = own(payments.bookingId(paymentNo), customer);
+        String bookingId = payments.bookingId(paymentNo);
+        var row = mapper.find(bookingId);
+        if (row == null || !row.customerId().equals(customer)) {
+            throw new BusinessError(404, "PAYMENT_NOT_FOUND", "支付单不存在");
+        }
+        var b = row;
         if (b.status() != WAIT_PAY && b.status() != PAY_CLOSED) return view(b, false);
         var paid = payments.confirm(b.id());
         var table = tables.get(b.tableId());
-        var day = days.current();
-        if (day == null || !day.id().equals(b.businessDayId()) || !day.accepts(store.now())
-                || !paid.isBefore(b.payDeadline()) || b.status() == PAY_CLOSED
-                || !table.free() || table.reservationPaused() || mapper.active(customer) != 0) {
-            transition(b, PAY_CONFLICT, null);
+        var day = days.byId(b.businessDayId());
+        var current = days.current();
+
+        String reason = null;
+        if (b.status() == PAY_CLOSED || !paid.isBefore(b.payDeadline())) reason = "PAY_TIMEOUT";
+        else if (day == null || current == null || !day.id().equals(current.id()) || !day.accepts(store.now())) reason = "STORE_CLOSED";
+        else if (table.kind() != null) reason = "BOOKING".equals(table.kind()) ? "TABLE_RESERVED" : "TABLE_IN_USE";
+        else if (table.reservationPaused()) reason = "TABLE_PAUSED";
+        else if (!table.enabled()) reason = "TABLE_CLOSED";
+        else if (mapper.active(customer) != 0) reason = "DUPLICATE_ACTIVE";
+
+        if (reason != null) {
+            check(mapper.payConflict(b.id(), reason) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
             payments.refund(b.id(), "PAY_CONFLICT", "system");
+            store.audit(customer, "PAY_CONFLICT", b.id(), null, reason, null);
         } else {
             var deadline = day.cap(paid.plusMinutes(30));
             tables.take(b.tableId(), "BOOKING", b.id());
-            transition(b, ACTIVE, deadline);
+            check(mapper.activate(b.id(), deadline) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
+            store.audit(customer, "BOOKING_ACTIVE", b.id(), null, deadline.format(HHMM), null);
             events.publishEvent(new Created(b.id(), b.tableId(), table.code(), deadline));
         }
         return detail(customer, b.id());
     }
 
+    /** 收银台「取消支付」：待支付 → PAY_CLOSED 并关闭支付单；预约已成立则不允许。 */
+    public Detail cancelPayment(String customer, String paymentNo) {
+        expire();
+        String bookingId = payments.bookingId(paymentNo == null ? "" : paymentNo.trim());
+        var b = mapper.find(bookingId);
+        if (b == null || !b.customerId().equals(customer)) {
+            throw new BusinessError(404, "PAYMENT_NOT_FOUND", "支付单不存在");
+        }
+        if (b.status() == ACTIVE || b.status() == FULFILLED || b.status() == FULFILLED_LATE) {
+            throw new BusinessError(409, "BOOKING_ALREADY_PAID", "预约已成立，如需取消请使用「取消预约」");
+        }
+        if (b.status() == WAIT_PAY) {
+            check(mapper.closePay(b.id()) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
+            payments.close(b.id());
+            store.audit(customer, "PAY_CANCELLED", b.id(), null, null, "用户在收银台取消支付");
+        }
+        return detail(customer, b.id());
+    }
+
+    /** 取消预约（仅有效期内）：押金原路退回、球台释放；已取消的重复请求幂等返回。 */
     public Detail cancel(String customer, String id) {
+        expire();
         var b = own(id, customer);
-        check(b.validAt(store.now()), "BOOKING_EXPIRED", "预约不在有效期内");
-        transition(b, CANCELLED, null);
-        tables.release(b.tableId(), id);
-        payments.refund(id, "CANCELLED", customer);
+        var now = store.now();
+        if (b.status() == CANCELLED) return view(b, false);
+        if (b.status() == TIMED_OUT || (b.status() == ACTIVE && !now.isBefore(b.expiresAt()))) {
+            throw new BusinessError(409, "BOOKING_EXPIRED", "预约已超过保留时间，无法取消");
+        }
+        if (b.status() != ACTIVE) throw new BusinessError(409, "BOOKING_NOT_CANCELLABLE", "当前预约不可取消");
+        check(mapper.cancel(b.id(), now) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
+        tables.release(b.tableId(), b.id());
+        payments.refund(b.id(), "CANCELLED", customer);
+        store.audit(customer, "BOOKING_CANCELLED", b.id(), null, null, null);
         return detail(customer, id);
     }
 
@@ -153,9 +229,71 @@ public class BookingService {
         if (!late) tables.release(b.tableId(), id);
         var order = orders.open(staff, input, id);
         transition(b, late ? FULFILLED_LATE : FULFILLED, null);
+        mapper.stampFulfilled(id, store.now());
         if (!late) payments.refund(id, "FULFILLED", staff);
         return new Arrival(id, late ? FULFILLED_LATE : FULFILLED, order.id(),
                 payments.find(id).refundStatus());
+    }
+
+    /* ------------------------------ 到店验券（吧台按手机号后四位） ------------------------------ */
+
+    /**
+     * 吧台凭手机号后四位验券：正常验券只匹配 ACTIVE；迟到通融（late=true）只匹配 TIMED_OUT。
+     * 同一尾号多笔待到店预约时返回 409 AMBIGUOUS_BOOKING 与候选列表，由吧台指定球台后再验。
+     * 正常验券：FULFILLED + 释放球台 + 押金原路退回；迟到通融：FULFILLED_LATE + 押金转扣留收入（不退）。
+     */
+    public Booking verifyByTail(String tailInput, String tableCode, boolean late, String actor) {
+        expire();
+        String tail = tailInput == null ? "" : tailInput.trim();
+        validate(tail.matches("[0-9]{4}"), "TAIL_INVALID", "请输入手机号后四位");
+        String code = tableCode == null ? null : tableCode.trim();
+        var rows = mapper.byTail(late ? TIMED_OUT.name() : ACTIVE.name(), tail).stream()
+                .filter(b -> code == null || code.isEmpty() || code.equals(tables.get(b.tableId()).code()))
+                .toList();
+        if (rows.isEmpty()) throw new BusinessError(404, "BOOKING_NOT_FOUND", "未找到尾号 " + tail + " 的待到店预约");
+        if (rows.size() > 1) {
+            var candidates = rows.stream().map(b -> {
+                String tableCodeOfRow = tables.get(b.tableId()).code();
+                var day = days.byId(b.businessDayId());
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("bookingId", b.id());
+                m.put("tableCode", tableCodeOfRow);
+                m.put("ticketNo", ticketNo(day == null ? null : day.businessDate(), tableCodeOfRow));
+                m.put("name", b.name());
+                return m;
+            }).toList();
+            throw new BusinessError(409, "AMBIGUOUS_BOOKING", "该尾号有多笔待到店预约，请指定球台",
+                    Map.of("candidates", candidates));
+        }
+        var b = rows.get(0);
+        fulfill(b, actor, late);
+        return find(b.id());
+    }
+
+    public Booking verifyByBooking(String bookingId, boolean late, String actor) {
+        expire();
+        var b = find(bookingId);
+        if (b.status() != FULFILLED && b.status() != FULFILLED_LATE) fulfill(b, actor, late);
+        return find(bookingId);
+    }
+
+    private void fulfill(Booking b, String actor, boolean late) {
+        var now = store.now();
+        if (b.status() == FULFILLED || b.status() == FULFILLED_LATE) return;
+        if (!late) {
+            if (b.status() == TIMED_OUT || (b.status() == ACTIVE && !now.isBefore(b.expiresAt()))) {
+                throw new BusinessError(409, "BOOKING_EXPIRED", "预约已超过保留时间，无法验券");
+            }
+            if (b.status() != ACTIVE) throw new BusinessError(409, "BOOKING_NOT_FULFILLABLE", "当前预约不可验券");
+            check(mapper.fulfill(b.id(), now) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
+            tables.release(b.tableId(), b.id());
+            payments.refund(b.id(), "FULFILLED", actor);
+            store.audit(actor, "FULFILLED", b.id(), null, null, "到店验券");
+        } else {
+            if (b.status() != TIMED_OUT) throw new BusinessError(409, "BOOKING_NOT_FULFILLABLE", "仅超时预约可迟到通融开台");
+            check(mapper.fulfillLate(b.id(), now) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
+            store.audit(actor, "FULFILLED_LATE", b.id(), null, null, "迟到通融开台，押金扣留");
+        }
     }
 
     public Detail lateRefund(String staff, String id) {
@@ -221,5 +359,9 @@ public class BookingService {
     private void transition(Booking b, Booking.Status next, LocalDateTime expiry) {
         int changed = mapper.transition(b.id(), b.status(), next, expiry, next == TIMED_OUT ? b.expiresAt() : null);
         check(changed == 1, "VERSION_CONFLICT", "预约状态已变更");
+    }
+
+    private static String ticketNo(LocalDate date, String tableCode) {
+        return date == null ? null : date.format(MMDD) + "-" + tableCode;
     }
 }

@@ -16,6 +16,9 @@ interface TableMapper {
     @Select(READ + " WHERE t.id=#{id}")
     TableService.Row find(String id);
 
+    @Select(READ + " WHERE t.id=#{key} OR t.code=#{key}")
+    TableService.Row findByKey(String key);
+
     @Insert("INSERT INTO table_occupancy VALUES(#{table},#{kind},#{ref})")
     void take(String table, String kind, String ref);
 

@@ -39,6 +39,11 @@ public class TableService {
         return found(mapper.find(id), "TABLE_NOT_FOUND", "球台不存在");
     }
 
+    /** 前台/顾客端传球台 id 或编号（code）都可以定位球台。 */
+    public Row resolve(String idOrCode) {
+        return found(mapper.findByKey(idOrCode == null ? "" : idOrCode.trim()), "TABLE_NOT_FOUND", "球台不存在");
+    }
+
     public List<View> list(boolean windowOpen, boolean customer) {
         return mapper.all().stream().map(t -> view(t, windowOpen, customer)).toList();
     }

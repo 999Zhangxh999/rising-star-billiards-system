@@ -1,0 +1,36 @@
+{
+ "ball": {
+  "file": "/assets/sprites/ball_white.png",
+  "x": 131.27,
+  "y": 134.23,
+  "w": 105.44,
+  "h": 105.44,
+  "cx": 183.99,
+  "cy": 186.95,
+  "r": 51.24
+ },
+ "cue": {
+  "tipX": 75.5,
+  "tipY": 324.3,
+  "angle": -48.76,
+  "len": 168,
+  "w": 15.6
+ },
+ "ballActive": {
+  "file": "/assets/sprites/ball_white_a.png",
+  "x": 74.1,
+  "y": 228.24,
+  "w": 105.44,
+  "h": 105.86,
+  "cx": 126.82,
+  "cy": 281.17,
+  "r": 51.24
+ },
+ "cueActive": {
+  "tipX": 51.45,
+  "tipY": 351.24,
+  "angle": -43.6,
+  "len": 176,
+  "w": 15.6
+ }
+}

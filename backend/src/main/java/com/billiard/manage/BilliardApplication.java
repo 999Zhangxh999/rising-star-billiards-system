@@ -17,6 +17,6 @@ public class BilliardApplication {
 
     @Bean
     Clock storeClock() {
-        return Clock.system(ZoneId.of("Asia/Shanghai"));
+        return new com.billiard.manage.common.MutableClock(ZoneId.of("Asia/Shanghai"));
     }
 }

@@ -14,6 +14,9 @@ interface StoreMapper {
     @Select("SELECT deposit_amount FROM store_config WHERE id=1")
     BigDecimal deposit();
 
+    @Select("SELECT refund_mode FROM store_config WHERE id=1")
+    String refundMode();
+
     @Update("UPDATE store_config SET deposit_amount=#{amount} WHERE id=1")
     void depositUpdate(BigDecimal amount);
 
