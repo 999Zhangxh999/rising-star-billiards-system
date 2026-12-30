@@ -1,7 +1,6 @@
 package com.billiard.manage.customer;
 
 import java.security.Principal;
-import com.billiard.manage.booking.BookingService;
 import com.billiard.manage.common.Api;
 import com.billiard.manage.common.Store;
 import org.springframework.web.bind.annotation.*;
@@ -20,12 +19,10 @@ public class PortalController {
     record Appeal(String reason, String description) {}
 
     private final PortalService portal;
-    private final BookingService bookings;
     private final Store store;
 
-    public PortalController(PortalService portal, BookingService bookings, Store store) {
+    public PortalController(PortalService portal, Store store) {
         this.portal = portal;
-        this.bookings = bookings;
         this.store = store;
     }
 
@@ -81,7 +78,7 @@ public class PortalController {
 
     @PatchMapping("/me")
     Api<?> nickname(Principal p, @RequestBody Nickname input) {
-        return Api.ok(portal.updateNickname(p.getName(), input.nickname()));
+        return store.write(p.getName(), input, () -> portal.updateNickname(p.getName(), input.nickname()));
     }
 
     @PostMapping("/phone/authorize")

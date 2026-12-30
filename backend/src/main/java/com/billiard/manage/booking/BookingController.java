@@ -26,11 +26,13 @@ class BookingController {
     }
 
     @GetMapping("/staff/reservations")
-    Api<?> queue(@RequestParam(required=false) Booking.Status status, @RequestParam(required=false) String businessDayId,
+    Api<?> queue(org.springframework.security.core.Authentication actor, @RequestParam(required=false) Booking.Status status, @RequestParam(required=false) String businessDayId,
                  @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
+        bookings.expire();
         var day = days.current();
         if (businessDayId == null && day != null) businessDayId = day.id();
-        return Api.ok(bookings.queue(businessDayId, status, page, size));
+        return Api.ok(bookings.queue(businessDayId, status, page, size,
+                actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_STAFF"))));
     }
 
     @GetMapping("/staff/reservations/{id}/phone")

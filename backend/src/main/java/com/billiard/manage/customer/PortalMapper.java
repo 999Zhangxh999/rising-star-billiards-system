@@ -1,7 +1,6 @@
 package com.billiard.manage.customer;
 
 import com.billiard.manage.booking.Booking;
-import com.billiard.manage.businessday.BusinessDay;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -41,11 +40,6 @@ interface PortalMapper {
         }
     }
 
-    record PaymentRow(String paymentNo, String bookingId, BigDecimal amount, String status, LocalDateTime paidAt) {}
-
-    record RefundRow(String id, String bookingId, String paymentNo, BigDecimal amount, String status,
-                     String reason, LocalDateTime createdAt) {}
-
     /* ------------------------------ 球台（含占用与预约人） ------------------------------ */
 
     String TABLE_SELECT = """
@@ -70,7 +64,9 @@ interface PortalMapper {
     /* ------------------------------ 票根 / 预约（统一视图数据源） ------------------------------ */
 
     String TICKET_SELECT = """
-        SELECT b.*, t.code AS table_code, t.type AS table_type, d.business_date AS business_date,
+        SELECT b.id, b.business_day_id, b.table_id, b.customer_id, b.name, b.status, b.created_at,
+               b.pay_deadline, b.expires_at, b.timed_out_at, b.deposit_amount, b.deposit_revenue,
+               b.cancelled_at, b.fulfilled_at, b.conflict_reason, t.code AS table_code, t.type AS table_type, d.business_date AS business_date,
                p.payment_no AS payment_no, p.status AS payment_status, p.paid_at AS paid_at,
                r.id AS refund_id, r.status AS refund_status, r.reason AS refund_reason, r.created_at AS refund_created_at,
                c.phone AS phone, c.nickname AS nickname
@@ -85,7 +81,7 @@ interface PortalMapper {
     @Select(TICKET_SELECT + " WHERE b.id = #{id}")
     TicketRow ticket(String id);
 
-    @Select(TICKET_SELECT + " WHERE b.customer_id = #{customerId} AND b.status = 'ACTIVE'")
+    @Select(TICKET_SELECT + " WHERE b.holding_customer = #{customerId}")
     TicketRow activeTicket(String customerId);
 
     @Select(TICKET_SELECT + " WHERE b.customer_id = #{customerId} ORDER BY b.created_at DESC, b.id DESC")
@@ -126,25 +122,8 @@ interface PortalMapper {
         """)
     int resolveAppeal(String id, String status, LocalDateTime at, String by, String note);
 
-    /* ------------------------------ 支付 / 退款（申诉补退与核对用） ------------------------------ */
-
-    @Select("SELECT payment_no, booking_id, amount, status, paid_at FROM payment_order WHERE booking_id = #{bookingId}")
-    PaymentRow paymentOfBooking(String bookingId);
-
-    @Select("SELECT id, booking_id, payment_no, amount, status, reason, created_at FROM refund_order WHERE booking_id = #{bookingId}")
-    RefundRow refundOf(String bookingId);
-
-    @Insert("""
-        INSERT INTO refund_order(id, booking_id, payment_no, amount, status, reason, created_at)
-        VALUES(#{id}, #{bookingId}, #{paymentNo}, #{amount}, 'SUCCESS', 'APPEAL', #{at})
-        """)
-    void insertAppealRefund(String id, String bookingId, String paymentNo, BigDecimal amount, LocalDateTime at);
-
     @Update("UPDATE refund_order SET status = 'SUCCESS' WHERE booking_id = #{bookingId} AND status = 'REFUNDING'")
     int confirmRefund(String bookingId);
-
-    @Update("UPDATE booking SET deposit_revenue = 0 WHERE id = #{id}")
-    void zeroRevenue(String id);
 
     /* ------------------------------ 计数与演示（dev）辅助 ------------------------------ */
 
@@ -159,21 +138,6 @@ interface PortalMapper {
 
     @Select("SELECT COUNT(*) FROM booking WHERE business_day_id = #{dayId} AND status = 'WAIT_PAY'")
     int countPendingInDay(String dayId);
-
-    @Update("UPDATE booking SET status = 'PAY_CLOSED' WHERE business_day_id = #{dayId} AND status = 'WAIT_PAY'")
-    int closePendingInDay(String dayId);
-
-    @Update("""
-        UPDATE payment_order SET status = 'CLOSED'
-        WHERE status = 'PENDING' AND booking_id IN (SELECT id FROM booking WHERE business_day_id = #{dayId})
-        """)
-    int closePendingPaymentsInDay(String dayId);
-
-    @Select("SELECT * FROM business_day WHERE closed_at IS NULL")
-    BusinessDay currentDay();
-
-    @Select("SELECT * FROM business_day WHERE id = #{id}")
-    BusinessDay day(String id);
 
     @Update("UPDATE business_day SET closed_at = #{at} WHERE id = #{id} AND closed_at IS NULL")
     int closeDay(String id, LocalDateTime at);

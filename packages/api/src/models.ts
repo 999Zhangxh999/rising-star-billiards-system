@@ -17,6 +17,7 @@ export interface Table {
   status: 'FREE' | 'RESERVED' | 'IN_USE_REGULAR' | 'IN_USE_GROUP' | 'DISABLED'
   canReserve: boolean
   reservationPaused: boolean
+  pendingPayment: boolean
   refId: string | null
 }
 export type Board = { items: Table[]; serverTime: Timestamp; accepting: boolean; depositAmount: Amount }
@@ -35,6 +36,10 @@ export interface Booking {
   depositRevenue: Amount | null
   paymentNo: string | null
   createdAt: Timestamp
+  cancelledAt: Timestamp | null
+  fulfilledAt: Timestamp | null
+  timedOutAt: Timestamp | null
+  conflictReason: string | null
   paidAt: Timestamp | null
   expiresAt: Timestamp | null
   payDeadline: Timestamp
@@ -43,10 +48,24 @@ export interface Booking {
 }
 export type Day = { id: string; status: 'OPEN' | 'CLOSED'; businessDate: string; openedAt: Timestamp; closedAt: Timestamp | null }
 export type Shift = { day: Day | null; onDuty: boolean; serverTime: Timestamp }
-export type Offer = { id: string; name: string; minutes: number; channel: string; faceAmount: Amount }
-export type GroupInput = { tableId: string; packageId: string; faceAmount: Amount; oldSystemOpened: true }
+export type OfferInput = {
+  name: string
+  channel: 'MEITUAN' | 'DOUYIN' | 'OTHER'
+  minutes: number
+  faceAmount: Amount
+  enabled?: boolean
+}
+export type Offer = { id: string; name: string; minutes: number; channel: string; faceAmount: Amount; enabled: boolean }
+export type GroupInput = { tableId: string; packageId: string; faceAmount: Amount; oldSystemOpened?: boolean }
 export type Arrival = { tableId: string; type: 'REGULAR' } | (GroupInput & { type: 'GROUP' })
 export interface Order {
+  businessDayId: string
+  bookingId: string | null
+  packageId: string | null
+  packageName: string | null
+  plannedMinutes: number | null
+  continueAsRegular: boolean
+  sourceGroupId: string | null
   id: string
   type: 'REGULAR' | 'GROUP'
   tableId: string
@@ -71,7 +90,7 @@ export interface Overview {
   activeBookingCount: number
   serverTime: Timestamp
 }
-export type Ledger = Omit<Order, 'plannedEndAt' | 'type' | 'status'> & {
+export type Ledger = Pick<Order, 'id' | 'tableId' | 'startedAt' | 'endedAt' | 'faceAmount' | 'actualAmount'> & {
   type: Order['type'] | 'DEPOSIT'
   status: string
   businessDayId: string
@@ -88,7 +107,10 @@ export type Attendance = {
   clockInAt: Timestamp
   clockOutAt: Timestamp | null
 }
+export type ReportBreakdown = Breakdown & { regularActual: Amount; groupActual: Amount }
 export type Breakdown = {
+  regularActual?: Amount
+  groupActual?: Amount
   key: string
   orderCount: number
   faceAmount: Amount
@@ -115,3 +137,68 @@ export type Correction = Pick<CorrectionInput, 'businessDayId' | 'targetId' | 'f
   actor: string
   occurredAt: Timestamp
 }
+
+export type AppealStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED'
+export type AppealReason = 'OVERDUE_DISPUTE' | 'REFUND_NOT_RECEIVED'
+export type AppealInput = { reason: AppealReason; description?: string }
+export type AppealDecision = { result: Exclude<AppealStatus, 'PENDING'>; note?: string }
+export type AppealFilters = { businessDayId?: string; status?: AppealStatus; page?: number; size?: number }
+export type BookingFilters = { businessDayId: string; status?: BookingStatus; page?: number; size?: number }
+export type AdminBooking = Omit<Booking, 'maskedPhone' | 'paymentNo' | 'serverTime'> & {
+  appealId: string | null
+  appealStatus: AppealStatus | null
+}
+export type AppealRecord = {
+  appealId: string
+  bookingId: string
+  reason: AppealReason
+  description: string | null
+  status: AppealStatus
+  createdAt: Timestamp
+  resolvedAt: Timestamp | null
+  resolutionNote: string | null
+}
+export type ManagedAppeal = AppealRecord &
+  Pick<Booking, 'businessDayId' | 'tableCode' | 'name' | 'phoneLast4' | 'depositAmount' | 'refundStatus'> &
+  { resolvedBy: string | null }
+export type CustomerAppeal = AppealRecord & { ticketNo: string; statusText: string; reasonText: string }
+export type Ticket = Booking & {
+  ticketNo: string
+  statusText: string
+  depositState: string
+  depositStateText: string
+  canAppeal: boolean
+  canPay: boolean
+  canCancel: boolean
+  appealReasons: AppealReason[]
+  appeal: CustomerAppeal | null
+  payRemainingSeconds: number | null
+  remainingSeconds: number | null
+}
+export type CustomerProfile = {
+  id: string; role: 'CUSTOMER'; code: string; nickname: string
+  phoneAuthorized: boolean; phoneMasked: string | null; phoneLast4: string | null
+}
+export type ProfileResult = { user: CustomerProfile; serverTime: Timestamp }
+export type StoreInfo = {
+  name: string; status: 'OPEN' | 'CLOSED'; statusText: string; accepting: boolean
+  depositAmount: Amount; payMinutes: number; holdMinutes: number
+}
+export type StorePage = {
+  store: StoreInfo; notice: { seq: number; title: string; body: string }[]
+  bookingRules: string[]; serverTime: Timestamp
+}
+export type ActiveSummary = Pick<Booking, 'bookingId' | 'tableId' | 'tableCode' | 'status' | 'expiresAt' | 'payDeadline' | 'depositAmount'>
+  & { ticketNo: string; remainingSeconds: number; remainingLabel: string }
+export type CustomerHome = StorePage & ProfileResult & { active: ActiveSummary | null; queueCount: number }
+export type MapTable = Pick<Table, 'id' | 'code' | 'enabled' | 'reservationPaused' | 'canReserve' | 'mapX' | 'mapY' | 'pendingPayment'> & {
+  typeCode: string; typeLabel: string; ballKind: string
+  state: 'FREE' | 'HELD' | 'OCCUPIED' | 'RESERVED' | 'PAUSED' | 'CLOSED'
+  stateText: string; action: string; blockReason: string | null; remainingSeconds: number | null
+}
+export type TableMap = {
+  businessDate: string; accepting: boolean; store: StoreInfo; myActive: ActiveSummary | null
+  canReserve: boolean; tables: MapTable[]; serverTime: Timestamp
+}
+export type CustomerTable = MapTable & Pick<StoreInfo, 'depositAmount' | 'holdMinutes' | 'payMinutes' | 'accepting'>
+  & { myActive: ActiveSummary | null; bookingRules: string[]; serverTime: Timestamp }

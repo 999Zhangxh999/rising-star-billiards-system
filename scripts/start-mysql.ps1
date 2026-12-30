@@ -33,7 +33,7 @@ try {
     if ($LASTEXITCODE) { throw 'Start Docker Desktop and check MySQL/Redis container logs.' }
     Write-Host "MySQL mode: http://127.0.0.1:$Port/actuator/health"
     Write-Host 'Use staff01 / admin01 with STAFF_PASSWORD / ADMIN_PASSWORD from .env.local.'
-    & mvn -f backend/pom.xml -s infra/maven-central.xml spring-boot:run
+    & mvn -f backend/pom.xml -s infra/maven-central.xml clean spring-boot:run
     if ($LASTEXITCODE) { throw "Maven failed: $LASTEXITCODE" }
 } finally {
     foreach ($key in $prior.Keys) {

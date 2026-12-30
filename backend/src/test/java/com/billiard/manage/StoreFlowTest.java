@@ -19,7 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
-@SpringBootTest
+@SpringBootTest(properties = {"springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"})
 @AutoConfigureMockMvc(printOnlyOnFailure = false, print = org.springframework.boot.test.autoconfigure.web.servlet.MockMvcPrint.NONE)
 @ActiveProfiles("test")
 class StoreFlowTest {
@@ -71,11 +71,15 @@ class StoreFlowTest {
                 c.getMetaData().getURL().startsWith("jdbc:h2:mem:star") ||
                 "rising_star_ephemeral_test".equals(c.getCatalog())));
         assertThat(isolated).as("Only use the disposable test schema").isTrue();
+        db.update("DELETE FROM booking_appeal");
+        db.update("DELETE FROM table_transfer");
+        db.update("DELETE FROM consumption_order WHERE source_group_id IS NOT NULL");
         for (String table : List.of("command_receipt","audit_log","table_occupancy","consumption_order","refund_order",
                 "payment_order","booking","attendance_record","business_day","customer")) {
             db.update("DELETE FROM " + table);
         }
-        db.update("UPDATE store_config SET deposit_amount=20");
+        db.update("DELETE FROM group_package WHERE id NOT IN ('dy2','mt3')");
+        db.update("UPDATE store_config SET deposit_amount=20,refund_mode='SUCCESS'");
         db.update("DELETE FROM billiard_table WHERE code='TEST-12'");
         db.update("UPDATE billiard_table SET reservation_paused=FALSE,enabled=TRUE");
         prepareTokens();
@@ -118,6 +122,13 @@ class StoreFlowTest {
         return post(actor, "/dev/payments/" + b.get("paymentNo").asText() + "/simulate-success", Map.of());
     }
 
+    private void closeAtMidnight() throws Exception {
+        var day = get(staff, "/staff/business-days/current").get("day");
+        var midnight = LocalDate.parse(day.get("businessDate").asText()).plusDays(1).atStartOfDay();
+        if (store.now().isBefore(midnight)) clock.time = midnight;
+        post(staff,CLOSE_DAY,CONFIRM);
+    }
+
     private void tick() {
         store.maintenance(() -> {
             bookings.expire();
@@ -145,9 +156,8 @@ class StoreFlowTest {
     void sameAccountCannotWinTwoTablesAndClosedDayRejectsLateRefund() throws Exception {
         post(staff,CLOCK_IN,Map.of());
         var a = reserve(first,"1");
-        var b = reserve(first,"2");
+        call(first,"POST",RESERVE,Map.of("tableId","2"),409);
         pay(first,a);
-        assertThat(pay(first,b).get("status").asText()).isEqualTo("PAY_CONFLICT");
         clock.advance(30);
         tick();
         String path = QUEUE+a.get("bookingId").asText();
@@ -155,9 +165,9 @@ class StoreFlowTest {
         String order = ORDER+arrival.get("consumptionOrderId").asText();
         post(staff,order+"/close",Map.of("actualAmount","100"));
         call(staff,"PATCH",order+"/amount",Map.of("field","actualAmount","amount","90","reason","录错"),200);
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
         call(staff,"POST",path+"/refund-deposit",Map.of(),409);
-        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("90.00");
+        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("110.00");
     }
 
     @Test
@@ -185,29 +195,44 @@ class StoreFlowTest {
         String close = ORDER+order.get("id").asText()+"/close";
         assertThat(call(staff,"POST",close,Map.of(),422).asText()).isEqualTo("AMOUNT_REQUIRED");
         post(staff, close, Map.of("actualAmount","125.50"));
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
         var summary = get(boss,"/admin/overview");
-        assertThat(summary.get("totalActual").asText()).isEqualTo("125.50");
+        assertThat(summary.get("totalActual").asText()).isEqualTo("145.50");
         assertThat(summary.get("businessDayId")).isEqualTo(order.get("businessDayId"));
     }
 
     @Test
-    void concurrentPaymentsHaveOneWinnerAndOneRefund() throws Exception {
+    void concurrentPaymentHoldsHaveOneWinner() throws Exception {
         post(staff,CLOCK_IN,Map.of());
-        var a = reserve(first,"1");
-        var b = reserve(second,"1");
-        var barrier = new CyclicBarrier(2);
-        try (var pool = Executors.newFixedThreadPool(2)) {
-            var one = pool.submit(() -> { barrier.await(); return pay(first,a); });
-            var two = pool.submit(() -> { barrier.await(); return pay(second,b); });
-            var results = List.of(one.get(10, TimeUnit.SECONDS),two.get(10, TimeUnit.SECONDS));
-            assertThat(results).extracting(r -> r.get("status").asText()).containsExactlyInAnyOrder("ACTIVE","PAY_CONFLICT");
+        var tokens = new java.util.ArrayList<String>();
+        for (int i = 0; i < 50; i++) {
+            tokens.add(post("", "/auth/wx-login", Map.of("code", Integer.toString(2000 + i))).get("accessToken").asText());
         }
-        pay(first,a);
-        pay(second,b);
-        assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order",Integer.class)).isEqualTo(1);
+        var barrier = new CyclicBarrier(tokens.size());
+        var body = Map.of("tableId","1");
+        try (var pool = Executors.newFixedThreadPool(tokens.size())) {
+            var results = tokens.stream().map(token -> pool.submit(() -> {
+                barrier.await(20, TimeUnit.SECONDS);
+                return rawReserveStatus(token, body);
+            })).toList();
+            int winners = 0;
+            for (var result : results) {
+                int status = result.get(30, TimeUnit.SECONDS);
+                assertThat(status).isIn(200,409);
+                if (status == 200) winners++;
+            }
+            assertThat(winners).isOne();
+        }
         assertThat(db.queryForObject("SELECT COUNT(*) FROM table_occupancy",Integer.class)).isEqualTo(1);
-        call(staff,"POST",CLOSE_DAY,CONFIRM,409);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order",Integer.class)).isZero();
+        assertThat(call(staff,"POST",CLOSE_DAY,CONFIRM,409).asText()).isEqualTo("BUSINESS_DAY_NOT_ENDED");
+    }
+
+    private int rawReserveStatus(String token, Object body) throws Exception {
+        return mvc.perform(request(HttpMethod.POST,"/api/v1"+RESERVE)
+                .contentType(MediaType.APPLICATION_JSON).header("Authorization","Bearer "+token)
+                .header("Idempotency-Key",Store.id()).content(json.writeValueAsBytes(body)))
+                .andReturn().getResponse().getStatus();
     }
 
     @Test
@@ -228,17 +253,17 @@ class StoreFlowTest {
         call(staff,"POST",QUEUE+id+"/open-session",open,409);
         post(staff,ORDER+arrival.get("consumptionOrderId").asText()+"/close",Map.of("actualAmount","0"));
         call(staff,"POST",CLOSE_DAY,Map.of(),422);
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
     }
 
     @Test
-    void lateRefundRequiresSeparateActionAndManualCorrection() throws Exception {
+    void lateRefundRequiresSeparateActionAndAutomaticallyOffsetsRevenue() throws Exception {
         post(staff,CLOCK_IN,Map.of());
         var booking = pay(first,reserve(first,"1"));
         String path = QUEUE+booking.get("bookingId").asText();
         clock.advance(31);
         tick();
-        post(staff,path+"/deposit-revenue",Map.of("amount","20"));
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("20.00");
         var other = pay(second,reserve(second,"1"));
         var open = Map.of("tableId","1","type","REGULAR");
         call(staff,"POST",path+"/open-session",open,409);
@@ -247,8 +272,7 @@ class StoreFlowTest {
         assertThat(arrival.get("refundStatus").isNull()).isTrue();
         post(staff,path+"/refund-deposit",Map.of());
         post(staff,path+"/refund-deposit",Map.of());
-        assertThat(get(boss,"/admin/overview").get("pendingCorrections").asInt()).isEqualTo(1);
-        post(staff,path+"/deposit-revenue",Map.of("amount","0"));
+        assertThat(get(boss,"/admin/overview").get("pendingCorrections").asInt()).isZero();
         assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("0.00");
         assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order",Integer.class)).isEqualTo(2);
     }
@@ -264,7 +288,7 @@ class StoreFlowTest {
         clock.advance(125);
         tick();
         tick();
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
         call(staff,"PATCH",ORDER+id+"/amount",Map.of("amount","0","field","faceAmount","reason","更正"),409);
         String change = "/admin/consumptions/"+id+"/group-actual-amount";
         for (String amount : List.of("37","38.50")) call(boss,"PATCH",change,Map.of("actualAmount",amount),200);
@@ -281,13 +305,13 @@ class StoreFlowTest {
         assertThat(call(first,"POST",RESERVE,Map.of("tableId","1"),200,key)).isEqualTo(a);
         call(first,"POST",RESERVE,Map.of("tableId","2"),409,key);
         call(boss,"PUT","/admin/config/deposit",Map.of("amount","28"),200);
-        assertThat(reserve(second,"1").get("depositAmount").asText()).isEqualTo("28.00");
-        clock.advance(15);
+        assertThat(reserve(second,"2").get("depositAmount").asText()).isEqualTo("28.00");
+        clock.advance(5);
         var late = pay(first,a);
         assertThat(late.get("depositAmount").asText()).isEqualTo("20.00");
         assertThat(late.get("status").asText()).isEqualTo("PAY_CONFLICT");
         assertThat(late.get("refundStatus").asText()).isEqualTo("SUCCESS");
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
     }
 
     @Test
@@ -318,6 +342,10 @@ class StoreFlowTest {
         post(staff,ORDER+group.get("id").asText()+"/close",Map.of());
         assertThat(call(boss,"PATCH",path,Map.of("reservationPaused",false),200).get("canReserve").asBoolean()).isTrue();
         var waiting = reserve(second,"1");
+        assertThat(get(boss,"/admin/tables").get("items").get(0).get("pendingPayment").asBoolean()).isTrue();
+        call(first,"POST",RESERVE,Map.of("tableId","1"),409);
+        call(staff,"POST",ORDER+"regular",Map.of("tableId","1"),409);
+        post(second,RESERVE+"/"+waiting.get("bookingId").asText()+"/cancel",Map.of());
         var active = pay(first,reserve(first,"1"));
         call(boss,"PATCH",path,Map.of("enabled",false,"reservationPaused",true),409);
         assertThat(get(boss,"/admin/tables").get("items").get(0).get("reservationPaused").asBoolean()).isFalse();
@@ -339,8 +367,8 @@ class StoreFlowTest {
         call(staff,"POST",path,input,403);
         call(first,"GET",path+filter,Map.of(),403);
         assertThat(call(boss,"POST",path,input,409).asText()).isEqualTo("BUSINESS_DAY_NOT_CLOSED");
-        post(staff,CLOSE_DAY,CONFIRM);
-        clock.advance(1440);
+        closeAtMidnight();
+        clock.advance(600);
         prepareTokens();
         String today = post(staff,CLOCK_IN,Map.of()).get("id").asText();
         var invalid = new HashMap<>(input);
@@ -386,7 +414,9 @@ class StoreFlowTest {
         post(staff,QUEUE+booking+"/refund-deposit",Map.of());
         post(staff,ORDER+arrival.get("consumptionOrderId").asText()+"/close",Map.of("actualAmount","30"));
         post(staff,ORDER+group+"/close",Map.of());
-        post(staff,CLOSE_DAY,CONFIRM);
+        closeAtMidnight();
+        // Simulate a pre-upgrade historical row whose manual revenue was not offset.
+        db.update("UPDATE booking SET deposit_revenue=20 WHERE id=?",booking);
         String path = "/admin/corrections";
         var deposit = new HashMap<>(Map.of("businessDayId",day,"targetId",booking,"field","depositRevenue",
                 "expectedAmount","20","amount","21","reason","通融退款"));
@@ -414,5 +444,267 @@ class StoreFlowTest {
         assertThat(get(boss,path+"?businessDayId="+day+"&size=1").get("total").asInt()).isEqualTo(4);
         assertThat(get(boss,path+"?businessDayId="+day+"&targetId="+group).get("total").asInt()).isEqualTo(3);
         assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("72.00");
+    }
+
+    private static final String OFFERS = "/staff/group-packages";
+    private static final Map<String, Boolean> CONTINUE = Map.of("continueAsRegular", true);
+
+    private JsonNode openGroup(String table, String offer) throws Exception {
+        return post(staff, ORDER+"group", Map.of("tableId",table,"packageId",offer));
+    }
+
+    @Test
+    void transfersPreserveOneBillAndAttributeTimeToEachTable() throws Exception {
+        post(staff,CLOCK_IN,Map.of());
+        var booking = pay(first,reserve(first,"1"));
+        String id = post(staff,QUEUE+booking.get("bookingId").asText()+"/open-session",
+                Map.of("tableId","1","type","REGULAR")).get("consumptionOrderId").asText();
+        var move = Map.of("fromTableId","1","toTableId","2");
+        String path = ORDER+id+"/transfer";
+        call(boss,"POST",path,move,403);
+        call(staff,"PATCH",ORDER+id+"/continuation",CONTINUE,422);
+        var other = pay(second,reserve(second,"2"));
+        call(staff,"POST",path,move,409);
+        post(second,RESERVE+"/"+other.get("bookingId").asText()+"/cancel",Map.of());
+        call(boss,"PATCH","/admin/tables/2",Map.of("enabled",false),200);
+        call(staff,"POST",path,move,409);
+        call(boss,"PATCH","/admin/tables/2",Map.of("enabled",true,"reservationPaused",true),200);
+        clock.advance(10);
+        String key = Store.id();
+        var result = call(staff,"POST",path,move,200,key);
+        assertThat(call(staff,"POST",path,move,200,key)).isEqualTo(result);
+        assertThat(result.get("bookingId")).isEqualTo(booking.get("bookingId"));
+        assertThat(result.get("tableId").asText()).isEqualTo("2");
+        call(staff,"POST",path,move,409);
+        clock.advance(5);
+        post(staff,path,Map.of("fromTableId","2","toTableId","1"));
+        clock.advance(3);
+        post(staff,ORDER+id+"/close",Map.of("actualAmount","25"));
+        call(staff,"POST",path,move,409);
+        var report = get(boss,"/admin/reports/tables");
+        assertThat(report.get(0).get("seconds").asInt()).isEqualTo(780);
+        assertThat(report.get(0).get("actualAmount").asText()).isEqualTo("25.00");
+        assertThat(report.get(0).get("regularActual").asText()).isEqualTo("25.00");
+        assertThat(report.get(0).get("groupActual").asText()).isEqualTo("0.00");
+        assertThat(report.get(1).get("seconds").asInt()).isEqualTo(300);
+        assertThat(report.get(1).get("orderCount").asInt()).isZero();
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM table_transfer",Integer.class)).isEqualTo(2);
+    }
+
+    @Test
+    void movedGroupContinuesOnceOnCurrentTableAcrossMidnight() throws Exception {
+        var day = post(staff,CLOCK_IN,Map.of());
+        clock.set("23:00");
+        var order = openGroup("1","dy2");
+        String id = order.get("id").asText();
+        String path = ORDER+id+"/continuation";
+        call(boss,"PATCH",path,CONTINUE,403);
+        call(staff,"PATCH",path,CONTINUE,200);
+        clock.advance(20);
+        var moved = post(staff,ORDER+id+"/transfer",Map.of("fromTableId","1","toTableId","2"));
+        assertThat(moved.get("plannedEndAt")).isEqualTo(order.get("plannedEndAt"));
+        assertThat(moved.get("continueAsRegular").asBoolean()).isTrue();
+        clock.advance(100);
+        call(staff,"PATCH",path,Map.of("continueAsRegular",false),409);
+        call(staff,"POST",ORDER+id+"/close",Map.of(),409);
+        clock.advance(4);
+        tick();
+        tick();
+        call(staff,"POST",CLOSE_DAY,CONFIRM,409);
+        var rows = get(staff,"/staff/consumptions").get("items");
+        assertThat(rows.size()).isEqualTo(2);
+        var next = rows.get(0);
+        assertThat(next.get("sourceGroupId").asText()).isEqualTo(id);
+        assertThat(next.get("type").asText()).isEqualTo("REGULAR");
+        assertThat(next.get("tableId").asText()).isEqualTo("2");
+        assertThat(next.get("businessDayId")).isEqualTo(day.get("id"));
+        assertThat(next.get("startedAt")).isEqualTo(order.get("plannedEndAt"));
+        assertThat(rows.get(1).get("endedAt")).isEqualTo(order.get("plannedEndAt"));
+        post(staff,ORDER+next.get("id").asText()+"/close",Map.of("actualAmount","15"));
+        closeAtMidnight();
+        assertThat(get(boss,"/admin/overview").get("totalActual").asText()).isEqualTo("15.00");
+        assertThat(get(boss,"/admin/reports/tables").get(1).get("seconds").asInt()).isEqualTo(6240);
+    }
+
+    @Test
+    void onlyOnDutyStaffCanMaintainOffersAndExistingSnapshotsSurviveChanges() throws Exception {
+        var input = Map.of("name","活动","channel","MEITUAN","minutes",60,"faceAmount","39");
+        call(boss,"POST",OFFERS,input,403);
+        call(staff,"POST",OFFERS,input,409);
+        post(staff,CLOCK_IN,Map.of());
+        String offer = post(staff,OFFERS,input).get("id").asText();
+        String path = OFFERS+"/"+offer;
+        var firstOrder = openGroup("1",offer);
+        call(boss,"PATCH",path,Map.of("minutes",20),403);
+        call(staff,"PATCH",path,Map.of("minutes",0),422);
+        call(staff,"PATCH",path,Map.of("minutes",1.5),422);
+        call(staff,"PATCH",path,Map.of("channel","DEPOSIT"),422);
+        call(staff,"PATCH",path,Map.of("minutes",30,"faceAmount","19.90"),200);
+        var next = openGroup("2",offer);
+        assertThat(next.get("plannedMinutes").asInt()).isEqualTo(30);
+        assertThat(next.get("faceAmount").asText()).isEqualTo("19.90");
+        call(staff,"PATCH",path,Map.of("enabled",false),200);
+        assertThat(get(staff,OFFERS).toString()).doesNotContain(offer);
+        assertThat(get(staff,OFFERS+"?includeDisabled=true").toString()).contains(offer);
+        call(staff,"POST",ORDER+"group",Map.of("tableId","3","packageId",offer,"oldSystemOpened",true),422);
+        String a = ORDER+firstOrder.get("id").asText();
+        String b = ORDER+next.get("id").asText();
+        call(staff,"PATCH",a+"/continuation",CONTINUE,200);
+        call(staff,"PATCH",a+"/continuation",Map.of("continueAsRegular",false),200);
+        call(staff,"PATCH",b+"/continuation",CONTINUE,200);
+        assertThat(post(staff,b+"/close",Map.of()).get("continueAsRegular").asBoolean()).isFalse();
+        clock.advance(31);
+        tick();
+        var old = orders.get(firstOrder.get("id").asText());
+        assertThat(old.endedAt()).isNull();
+        assertThat(old.faceAmount()).isEqualByComparingTo("39");
+        clock.advance(29);
+        tick();
+        assertThat(get(staff,"/staff/consumptions").get("total").asInt()).isEqualTo(2);
+        closeAtMidnight();
+        call(staff,"PATCH",path,Map.of("enabled",true),409);
+    }
+
+    @Test
+    void lateGuestWithOccupiedTableUsesSeparateWalkInWithoutRefund() throws Exception {
+        post(staff,CLOCK_IN,Map.of());
+        var booking = pay(first,reserve(first,"1"));
+        String id = booking.get("bookingId").asText();
+        clock.advance(31);
+        tick();
+        post(staff,ORDER+"regular",Map.of("tableId","1"));
+        call(staff,"POST",QUEUE+id+"/open-session",Map.of("tableId","2","type","REGULAR"),409);
+        assertThat(post(staff,ORDER+"regular",Map.of("tableId","2")).get("bookingId").isNull()).isTrue();
+        call(staff,"POST",QUEUE+id+"/refund-deposit",Map.of(),409);
+        assertThat(get(first,RESERVE+"/"+id).get("status").asText()).isEqualTo("TIMED_OUT");
+    }
+
+    @Test
+    void paymentHoldExpiresOrCancelsAndHistoryIsPrivate() throws Exception {
+        post(staff,CLOCK_IN,Map.of());
+        var hold = reserve(first,"1");
+        assertThat(hold.get("payDeadline").asText()).isEqualTo("2026-12-28T10:05:00+08:00");
+        assertThat(get(boss,"/admin/tables").get("items").get(0).get("pendingPayment").asBoolean()).isTrue();
+        call(staff,"POST",ORDER+"regular",Map.of("tableId","1"),409);
+        call(second,"POST",RESERVE,Map.of("tableId","1"),409);
+        clock.advance(5);
+        tick();
+        var next = reserve(second,"1");
+        assertThat(pay(first,hold).get("status").asText()).isEqualTo("PAY_CONFLICT");
+        assertThat(get(boss,"/admin/tables").get("items").get(0).get("refId")).isEqualTo(next.get("bookingId"));
+        post(second,RESERVE+"/"+next.get("bookingId").asText()+"/cancel",Map.of());
+        var history = get(first,RESERVE+"?page=1&size=1");
+        assertThat(history.get("total").asInt()).isOne();
+        assertThat(history.get("items").get(0).get("refundStatus").asText()).isEqualTo("SUCCESS");
+        assertThat(history.toString()).doesNotContain(next.get("bookingId").asText());
+        assertThat(get(second,RESERVE).get("items").get(0).get("status").asText()).isEqualTo("PAY_CLOSED");
+        assertThat(call(staff,"POST",CLOSE_DAY,CONFIRM,409).asText()).isEqualTo("BUSINESS_DAY_NOT_ENDED");
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("0.00");
+        closeAtMidnight();
+    }
+
+    @Test
+    void ownerSeesAllStatesAndBothOperatorsCanHandleAppeals() throws Exception {
+        String day = post(staff, CLOCK_IN, Map.of()).get("id").asText();
+        String list = "/admin/reservations?businessDayId=" + day;
+        var pending = reserve(first, "1");
+        assertThat(get(boss, list).at("/items/0/status").asText()).isEqualTo("WAIT_PAY");
+        post(first, RESERVE + "/" + pending.get("bookingId").asText() + "/cancel", Map.of());
+        var paid = pay(first, reserve(first, "1"));
+        var other = pay(second, reserve(second, "2"));
+        clock.advance(31);
+        var page = get(boss, list);
+        assertThat(page.get("total").asInt()).isEqualTo(3);
+        assertThat(page.toString()).contains("PAY_CLOSED", "TIMED_OUT", "1234").doesNotContain("100****", "10000001234");
+        assertThat(get(boss, list + "&status=PAY_CLOSED").get("total").asInt()).isOne();
+        assertThat(get(boss, "/staff/reservations").toString()).doesNotContain("100****");
+        call(first, "GET", list, Map.of(), 403);
+        call(staff, "GET", list, Map.of(), 403);
+        String path = RESERVE + "/" + paid.get("bookingId").asText() + "/appeals";
+        var reason = Map.of("reason","OVERDUE_DISPUTE");
+        String a = post(first,path,reason).get("appealId").asText();
+        String b = post(second,RESERVE + "/" + other.get("bookingId").asText() + "/appeals",reason).get("appealId").asText();
+        String appeals = "/admin/appeals";
+        assertThat(get(staff,"/staff/appeals?status=PENDING&size=1").get("total").asInt()).isEqualTo(2);
+        assertThat(get(boss, appeals + "?businessDayId=" + day).get("items")).hasSize(2);
+        assertThat(get(boss, list).toString()).contains("PENDING", a, b);
+        assertThat(get(boss, appeals + "/" + a).get("phoneLast4").asText()).isEqualTo("1234");
+        call(first,"GET",appeals,Map.of(),403);
+        call(staff,"PATCH","/staff/appeals/"+a,Map.of("result","REJECTED","note","已核实"),200);
+        assertThat(call(first,"POST",path,reason,409).asText()).isEqualTo("APPEAL_REJECTED");
+        closeAtMidnight();
+        var accept = Map.of("result","ACCEPTED","note","核对到店时间");
+        call(staff,"PATCH","/staff/appeals/"+b,accept,409);
+        call(staff,"PATCH",appeals+"/"+b,accept,403);
+        String key = Store.id();
+        var approval = call(boss,"PATCH",appeals+"/"+b,accept,200,key);
+        assertThat(approval.get("refundStatus").asText()).isEqualTo("SUCCESS");
+        assertThat(approval.get("resolvedBy").asText()).isEqualTo("admin01");
+        assertThat(call(boss,"PATCH",appeals+"/"+b,accept,200,key)).isEqualTo(approval);
+        call(boss,"PATCH",appeals+"/"+b,accept,409);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM refund_order",Integer.class)).isOne();
+        assertThat(get(boss,"/admin/overview?businessDayId="+day).get("depositRevenue").asText()).isEqualTo("20.00");
+    }
+
+    @Test
+    void acceptedAppealWaitsForRefundSuccessBeforeClearingRevenue() throws Exception {
+        post(staff, CLOCK_IN, Map.of());
+        var paid = pay(first, reserve(first, "1"));
+        clock.advance(31);
+        String path = RESERVE + "/" + paid.get("bookingId").asText() + "/appeals";
+        var a = post(first,path,Map.of("reason","OVERDUE_DISPUTE"));
+        db.update("UPDATE store_config SET refund_mode='REFUNDING'");
+        var decision = call(staff,"PATCH","/staff/appeals/"+a.get("appealId").asText(),Map.of("result","ACCEPTED"),200);
+        assertThat(decision.get("refundStatus").asText()).isEqualTo("REFUNDING");
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("20.00");
+    }
+
+    @Test
+    void apiDocsExposeManagementRoutesAndOnlySandboxCanReset() throws Exception {
+        var result = mvc.perform(request(HttpMethod.GET, "/v3/api-docs")).andReturn().getResponse();
+        assertThat(result.getStatus()).isEqualTo(200);
+        var paths = json.readTree(result.getContentAsByteArray()).get("paths");
+        assertThat(paths.path("/api/v1/admin/reservations").at("/get/summary").asText()).contains("全部预约");
+        assertThat(paths.path("/api/v1/staff/appeals/{id}").at("/patch/summary").asText()).contains("驳回");
+        assertThat(paths.has("/api/v1/admin/appeals/{id}")).isTrue();
+        boolean memory = Boolean.TRUE.equals(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)
+                c -> c.getMetaData().getURL().startsWith("jdbc:h2:mem:")));
+        assertThat(paths.has("/api/v1/dev/reset")).isEqualTo(memory);
+        assertThat(paths.has("/api/v1/dev/clock")).isEqualTo(memory);
+        assertThat(paths.has("/api/v1/dev/payments/{paymentNo}/simulate-success")).isTrue();
+    }
+
+    @Autowired com.billiard.manage.notification.StaffSocket socket;
+
+    @Test
+    void disconnectRequiresFreshTicketAndOnlyPaidBookingTriggersNotification() throws Exception {
+        post(staff, CLOCK_IN, Map.of());
+        String ticket = post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText();
+        var old = connection(ticket);
+        socket.afterConnectionEstablished(old);
+        socket.afterConnectionClosed(old, org.springframework.web.socket.CloseStatus.NORMAL);
+        var reused = connection(ticket);
+        socket.afterConnectionEstablished(reused);
+        org.mockito.Mockito.verify(reused).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
+        var fresh = connection(post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText());
+        socket.afterConnectionEstablished(fresh);
+        try {
+            var hold = reserve(first, "1");
+            org.mockito.Mockito.verify(fresh, org.mockito.Mockito.never()).sendMessage(org.mockito.Mockito.any());
+            pay(first, hold);
+            org.mockito.Mockito.verify(fresh).sendMessage(org.mockito.Mockito.argThat(m ->
+                    m.getPayload().toString().contains("RESERVATION_CREATED")));
+            org.mockito.Mockito.verify(old, org.mockito.Mockito.never()).sendMessage(org.mockito.Mockito.any());
+        } finally {
+            socket.afterConnectionClosed(fresh, org.springframework.web.socket.CloseStatus.NORMAL);
+        }
+    }
+
+    private org.springframework.web.socket.WebSocketSession connection(String ticket) {
+        var session = org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+        org.mockito.Mockito.when(session.getUri()).thenReturn(java.net.URI.create("ws://localhost/ws/staff?ticket=" + ticket));
+        org.mockito.Mockito.when(session.getId()).thenReturn(Store.id());
+        org.mockito.Mockito.when(session.isOpen()).thenReturn(true);
+        return session;
     }
 }

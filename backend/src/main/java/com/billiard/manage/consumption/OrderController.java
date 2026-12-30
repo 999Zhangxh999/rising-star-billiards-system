@@ -12,12 +12,15 @@ import static com.billiard.manage.common.BusinessError.validate;
 @RequestMapping("/api/v1/staff")
 class OrderController {
     record Close(String actualAmount) {}
+    record Continuation(Boolean continueAsRegular) {}
+    private final PackageService packages;
     private final OrderService orders;
     private final Store store;
     private final DayService days;
     private final BookingService bookings;
 
-    public OrderController(OrderService orders, Store store, DayService days, BookingService bookings) {
+    public OrderController(OrderService orders, Store store, DayService days, BookingService bookings, PackageService packages) {
+        this.packages = packages;
         this.orders = orders;
         this.store = store;
         this.days = days;
@@ -25,8 +28,32 @@ class OrderController {
     }
 
     @GetMapping("/group-packages")
-    Api<?> packages() {
-        return Api.ok(orders.packages());
+    Api<?> packages(@RequestParam(defaultValue="false") boolean includeDisabled) {
+        return Api.ok(packages.list(includeDisabled));
+    }
+
+    @PostMapping("/group-packages")
+    Api<?> createPackage(Principal p, @RequestBody PackageService.PackageEdit input) {
+        return store.write(p.getName(), input, () -> packages.save(p.getName(), null, input));
+    }
+
+    @PatchMapping("/group-packages/{id}")
+    Api<?> editPackage(Principal p, @PathVariable String id, @RequestBody PackageService.PackageEdit input) {
+        return store.write(p.getName(), input, () -> packages.save(p.getName(), id, input));
+    }
+
+    @PostMapping("/consumptions/{id}/transfer")
+    Api<?> transfer(Principal p, @PathVariable String id, @RequestBody OrderService.Move input) {
+        return store.write(p.getName(), input, () -> {
+            bookings.expire();
+            orders.expire();
+            return orders.transfer(p.getName(), id, input);
+        });
+    }
+
+    @PatchMapping("/consumptions/{id}/continuation")
+    Api<?> continuation(Principal p, @PathVariable String id, @RequestBody Continuation input) {
+        return store.write(p.getName(), input, () -> orders.continuation(p.getName(), id, input.continueAsRegular));
     }
 
     @GetMapping("/consumptions")

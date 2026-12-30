@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>明日之星 · 接口调试 / Swagger UI</title>
+  <link rel="stylesheet" href="./swagger-ui.css">
+  <link rel="stylesheet" href="./index.css">
+  <style>
+    .swagger-ui .opblock-tag small { font-size: 17px; font-weight: 600; }
+    .swagger-ui .opblock-summary-description { line-height: 1.5; }
+    .swagger-ui .btn { white-space: normal; }
+    .swagger-ui .parameters-col_description .uuid { margin: 6px 0; display: block; }
+    .swagger-ui .parameters-col_description input:disabled + .uuid { display: none; }
+    @media(max-width: 900px) {
+      .swagger-ui .opblock .opblock-summary-control { flex-wrap: wrap; gap: 6px; }
+      .swagger-ui .opblock .opblock-summary-description { flex-basis: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="swagger-ui"></div>
+  <script src="./swagger-ui-bundle.js"></script>
+  <script src="./swagger-ui-standalone-preset.js"></script>
+  <script src="./bilingual.js"></script>
+  <script src="./swagger-initializer.js"></script>
+</body>
+</html>

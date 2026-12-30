@@ -26,7 +26,8 @@ public class BookingService {
                          BigDecimal depositAmount, BigDecimal depositRevenue, String paymentNo,
                          LocalDateTime createdAt, LocalDateTime paidAt, LocalDateTime payDeadline,
                          LocalDateTime expiresAt, LocalDateTime timedOutAt, String refundOrderNo,
-                         String refundStatus, LocalDateTime serverTime, boolean mockPay) {}
+                         String refundStatus, LocalDateTime serverTime, boolean mockPay,
+                         LocalDateTime cancelledAt, LocalDateTime fulfilledAt, String conflictReason) {}
     public record Arrival(String bookingId, Booking.Status status, String consumptionOrderId,
                           String refundStatus) {}
     private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
@@ -68,13 +69,18 @@ public class BookingService {
     }
 
     private Detail view(Booking b, boolean staff) {
+        return view(b, staff, staff);
+    }
+
+    private Detail view(Booking b, boolean staff, boolean showMasked) {
         var p = payments.find(b.id());
         String phone = auth.customer(b.customerId()).phone();
         String last = phone.substring(phone.length() - 4);
         return new Detail(b.id(), b.businessDayId(), b.tableId(), tables.get(b.tableId()).code(), b.name(), last,
-                staff ? phone.substring(0, 3) + "****" + last : null, b.status(), b.depositAmount(),
+                showMasked ? phone.substring(0, 3) + "****" + last : null, b.status(), b.depositAmount(),
                 staff ? b.depositRevenue() : null, staff ? null : p.paymentNo(), b.createdAt(), p.paidAt(),
-                b.payDeadline(), b.expiresAt(), b.timedOutAt(), p.refundOrderNo(), p.refundStatus(), store.now(), true);
+                b.payDeadline(), b.expiresAt(), b.timedOutAt(), p.refundOrderNo(), p.refundStatus(), store.now(), true,
+                b.cancelledAt(), b.fulfilledAt(), b.conflictReason());
     }
 
     public boolean refunded(String id) {
@@ -89,11 +95,11 @@ public class BookingService {
         return mapper.list(day);
     }
 
-    public Page<Detail> queue(String day, Booking.Status status, int page, int size) {
-        var rows = records(day).stream().filter(b -> status == null ? b.status() != WAIT_PAY && b.status() != PAY_CLOSED
+    public Page<Detail> queue(String day, Booking.Status status, int page, int size, boolean showMasked) {
+        var rows = records(day).stream().filter(b -> status == null ? b.status() != PAY_CLOSED
                 : b.status() == status).toList();
         var slice = Page.of(rows, page, size);
-        return new Page<>(slice.items().stream().map(b -> view(b, true)).toList(), slice.total(), page, size);
+        return new Page<>(slice.items().stream().map(b -> view(b, true, showMasked)).toList(), slice.total(), page, size);
     }
 
     public String phone(String staff, String id) {
@@ -103,13 +109,8 @@ public class BookingService {
         return auth.customer(b.customerId()).phone();
     }
 
-    /**
-     * 创建预约（待支付，不占台）：
-     *  - 必须先授权手机号（否则到店无法凭尾号验券）
-     *  - 门店营业中、球台开放且未暂停、未被占用
-     *  - 同一顾客同时最多一笔 ACTIVE 预约（待支付单不阻止再次下单，但支付时会按 DUPLICATE_ACTIVE 冲突退款）
-     *  - 支付截止 = 下单 + 15 分钟，且不超过当日 24:00
-     */
+    public static final int PAY_MINUTES = 5;
+
     public Detail create(String customer, String tableId, String name) {
         expire();
         var me = auth.profile(customer);
@@ -134,7 +135,8 @@ public class BookingService {
         String contact = name == null || name.trim().isEmpty() ? me.nickname() : name.trim();
         validate(contact.length() <= 64, "NAME_INVALID", "微信名最多 64 个字");
         var b = new Booking(Store.id(), day.id(), table.id(), customer, contact, WAIT_PAY, now,
-                day.cap(now.plusMinutes(15)), null, null, store.deposit(), null, null, null, null);
+                day.cap(now.plusMinutes(PAY_MINUTES)), null, null, store.deposit(), null, null, null, null);
+        tables.take(table.id(), "BOOKING", b.id());
         mapper.create(b);
         payments.create(b.id(), b.depositAmount());
         store.audit(customer, "BOOKING_CREATED", b.id(), null, table.code(), null);
@@ -164,18 +166,18 @@ public class BookingService {
         String reason = null;
         if (b.status() == PAY_CLOSED || !paid.isBefore(b.payDeadline())) reason = "PAY_TIMEOUT";
         else if (day == null || current == null || !day.id().equals(current.id()) || !day.accepts(store.now())) reason = "STORE_CLOSED";
-        else if (table.kind() != null) reason = "BOOKING".equals(table.kind()) ? "TABLE_RESERVED" : "TABLE_IN_USE";
+        else if (!b.id().equals(table.refId()) || !"BOOKING".equals(table.kind())) reason = "BOOKING".equals(table.kind()) ? "TABLE_RESERVED" : "TABLE_IN_USE";
         else if (table.reservationPaused()) reason = "TABLE_PAUSED";
         else if (!table.enabled()) reason = "TABLE_CLOSED";
-        else if (mapper.active(customer) != 0) reason = "DUPLICATE_ACTIVE";
+
 
         if (reason != null) {
+            if (b.id().equals(table.refId())) tables.release(b.tableId(), b.id());
             check(mapper.payConflict(b.id(), reason) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
             payments.refund(b.id(), "PAY_CONFLICT", "system");
             store.audit(customer, "PAY_CONFLICT", b.id(), null, reason, null);
         } else {
             var deadline = day.cap(paid.plusMinutes(30));
-            tables.take(b.tableId(), "BOOKING", b.id());
             check(mapper.activate(b.id(), deadline) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
             store.audit(customer, "BOOKING_ACTIVE", b.id(), null, deadline.format(HHMM), null);
             events.publishEvent(new Created(b.id(), b.tableId(), table.code(), deadline));
@@ -195,8 +197,7 @@ public class BookingService {
             throw new BusinessError(409, "BOOKING_ALREADY_PAID", "预约已成立，如需取消请使用「取消预约」");
         }
         if (b.status() == WAIT_PAY) {
-            check(mapper.closePay(b.id()) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
-            payments.close(b.id());
+            closePending(b);
             store.audit(customer, "PAY_CANCELLED", b.id(), null, null, "用户在收银台取消支付");
         }
         return detail(customer, b.id());
@@ -207,7 +208,11 @@ public class BookingService {
         expire();
         var b = own(id, customer);
         var now = store.now();
-        if (b.status() == CANCELLED) return view(b, false);
+        if (b.status() == WAIT_PAY) {
+            closePending(b);
+            return detail(customer, id);
+        }
+        if (b.status() == CANCELLED || b.status() == PAY_CLOSED) return view(b, false);
         if (b.status() == TIMED_OUT || (b.status() == ACTIVE && !now.isBefore(b.expiresAt()))) {
             throw new BusinessError(409, "BOOKING_EXPIRED", "预约已超过保留时间，无法取消");
         }
@@ -225,7 +230,10 @@ public class BookingService {
         check(b.status() != FULFILLED && b.status() != FULFILLED_LATE, "BOOKING_ALREADY_FULFILLED", "已开台");
         boolean late = b.status() == TIMED_OUT;
         check(late || b.validAt(store.now()), "BOOKING_NOT_OPENABLE", "不能开台");
-        check(b.tableId().equals(input.tableId()), "TABLE_MISMATCH", "当前只支持原台");
+        if (late) {
+            check(tables.get(b.tableId()).free(), "TABLE_NOT_AVAILABLE", "原台不可用，请按未预约顾客另开现场单");
+        }
+        check(b.tableId().equals(input.tableId()), "TABLE_MISMATCH", "预约只支持原台，其他球台请按现场开台处理");
         if (!late) tables.release(b.tableId(), id);
         var order = orders.open(staff, input, id);
         transition(b, late ? FULFILLED_LATE : FULFILLED, null);
@@ -291,6 +299,8 @@ public class BookingService {
             store.audit(actor, "FULFILLED", b.id(), null, null, "到店验券");
         } else {
             if (b.status() != TIMED_OUT) throw new BusinessError(409, "BOOKING_NOT_FULFILLABLE", "仅超时预约可迟到通融开台");
+            check(days.current() != null && days.current().id().equals(b.businessDayId()) && tables.get(b.tableId()).free(),
+                    "TABLE_NOT_AVAILABLE", "仅当日且原台空闲时允许通融");
             check(mapper.fulfillLate(b.id(), now) == 1, "VERSION_CONFLICT", "预约状态已变更，请刷新");
             store.audit(actor, "FULFILLED_LATE", b.id(), null, null, "迟到通融开台，押金扣留");
         }
@@ -300,7 +310,17 @@ public class BookingService {
         var b = current(staff, id);
         check(b.status() == FULFILLED_LATE, "LATE_REFUND_FORBIDDEN", "仅已通融开台的预约可退款");
         payments.refund(id, "LATE", staff);
-        return view(b, true);
+        offsetRefund(id);
+        return view(find(id), true);
+    }
+
+    public void offsetRefund(String id) {
+        var b = find(id);
+        if (b.timedOutAt() != null && refunded(id) && (b.depositRevenue() == null || b.depositRevenue().signum() != 0)) {
+            var zero = BigDecimal.ZERO.setScale(2);
+            mapper.revenue(id, zero);
+            store.audit("system", "DEPOSIT_REVENUE", id, b.depositRevenue(), zero, "押金退款成功自动冲减");
+        }
     }
 
     public Detail revenue(String staff, String id, String input, String reason) {
@@ -337,12 +357,19 @@ public class BookingService {
     }
 
     public void expire() {
+        if (mapper.due(store.now()).isEmpty()) return;
+        store.maintenance(this::expireLocked);
+    }
+
+    private void expireLocked() {
         for (var b : mapper.due(store.now())) {
             if (b.status() == WAIT_PAY) closePending(b);
             else {
                 transition(b, TIMED_OUT, null);
                 tables.release(b.tableId(), b.id());
                 store.audit("system", "TIMED_OUT", b.id(), null, b.depositAmount(), null);
+                mapper.revenue(b.id(), b.depositAmount());
+                store.audit("system", "DEPOSIT_REVENUE", b.id(), null, b.depositAmount(), "预约超时自动入账");
             }
         }
     }
@@ -353,6 +380,7 @@ public class BookingService {
 
     private void closePending(Booking b) {
         transition(b, PAY_CLOSED, null);
+        tables.release(b.tableId(), b.id());
         payments.close(b.id());
     }
 

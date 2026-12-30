@@ -8,9 +8,9 @@ import java.util.Map;
  * 顾客端业务口径（与 84 屏原型、docs/decisions.md 一致）。
  *
  * 关键规则：
- *  - 待支付：15 分钟内有效，不占台；23:50 后下单的支付截止到当日 24:00。
+ *  - 待支付：5 分钟内有效，立即锁台；23:55 后下单的支付截止到当日 24:00。
  *  - 支付成功且预约成立：从支付成功起保留 30 分钟，且不超过当日 24:00（23:50 成立 -> 截止 24:00）。
- *  - 同一球台同一时间只有一笔 ACTIVE；同一顾客同一时间只有一笔 ACTIVE。
+ *  - 同一球台或同一顾客同时只能有一笔 WAIT_PAY 或 ACTIVE。
  *  - 支付晚到 / 球台被抢 / 台被暂停 / 门店收班 / 重复有效预约 -> PAY_CONFLICT，押金全额原路退回。
  *  - 到店验券或有效期内取消：押金原路退回，球台释放。
  *  - 超过保留时间未到：TIMED_OUT，球台释放，押金扣除；7 天内可提交押金申诉。
@@ -19,7 +19,7 @@ final class PortalPolicy {
     private PortalPolicy() {}
 
     static final int HOLD_MINUTES = 30;
-    static final int PAY_MINUTES = 15;
+    static final int PAY_MINUTES = com.billiard.manage.booking.BookingService.PAY_MINUTES;
     static final int APPEAL_WINDOW_DAYS = 7;
     static final String STORE_NAME = "明月台球";
     static final String STORE_CONTACT_NOTE = "到店后请前往入口右侧吧台。门店电话与地址待确认。";
@@ -46,7 +46,7 @@ final class PortalPolicy {
 
     static List<String> bookingRules() {
         return List.of(
-                "付款期间不锁台。支付成功且预约成立后，从支付成功起为你保留 30 分钟。",
+                "下单锁台 5 分钟，最晚至当日 24:00。支付成功且预约成立后，从支付成功起保留 30 分钟，最晚至当日 24:00。",
                 "到店核销或在有效期内取消预约，押金原路退回。",
                 "超时未到，球台释放，押金不予退还。");
     }
@@ -54,7 +54,7 @@ final class PortalPolicy {
     static List<Map<String, Object>> notices() {
         return List.of(
                 notice(1, "随到随订", "仅可预约当前开放的空闲球台。每人同时只能有一笔有效预约。"),
-                notice(2, "支付与保留", "支付前不锁台。支付成功且预约成立，从支付成功起保留 30 分钟。"),
+                notice(2, "支付与保留", "下单锁台 5 分钟，最晚至当日 24:00。支付成功且预约成立，从支付成功起保留 30 分钟。"),
                 notice(3, "到店或取消", "到店向吧台报手机号后四位。验券或在有效期内取消，押金原路退回。"),
                 notice(4, "超时未到", "超过保留时间未到店，球台自动释放，押金不予退还。"));
     }
