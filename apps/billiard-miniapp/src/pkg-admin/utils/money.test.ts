@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMoney, normalizeMoneyInput, percentOf, sumCents, toCents } from './money'
+import { channelLabel, formatMoney, normalizeMoneyInput, percentOf, sumCents, toCents } from './money'
 
 describe('pkg-admin 金额口径', () => {
   it('null 与 "0.00" 严格区分', () => {
@@ -23,5 +23,11 @@ describe('pkg-admin 金额口径', () => {
     expect(normalizeMoneyInput('38.507')).toBeNull()
     expect(normalizeMoneyInput('-1')).toBeNull()
     expect(normalizeMoneyInput('abc')).toBeNull()
+  })
+
+  it('收入构成五类渠道均显示中文，不暴露英文枚举', () => {
+    expect(['REGULAR', 'MEITUAN', 'DOUYIN', 'OTHER_GROUP', 'DEPOSIT'].map(channelLabel))
+      .toEqual(['常规消费', '美团', '抖音', '其他团购', '超时押金'])
+    expect(channelLabel('KUAISHAN')).toBe('其他团购')
   })
 })

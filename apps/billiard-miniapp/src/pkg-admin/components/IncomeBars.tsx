@@ -1,5 +1,5 @@
 import { Text, View } from '@tarojs/components'
-import { formatMoney, percentOf, toCents } from '../utils/money'
+import { channelLabel, formatMoney, percentOf, toCents } from '../utils/money'
 import type { ChannelDisplay, ChannelKey } from '../types'
 import './IncomeBars.css'
 
@@ -24,7 +24,7 @@ export default function IncomeBars({ items, totalActual }: { items: ChannelDispl
       const width = totalCents > 0 ? Math.min(100, Math.max(0, (toCents(amount) / totalCents) * 100)) : 0
       return <View className='adm-bar-row' key={key}>
         <View className='adm-bar-head'>
-          <Text className='adm-bar-label'>{row?.label ?? key}</Text>
+          <Text className='adm-bar-label'>{channelLabel(key)}</Text>
           <Text className='adm-bar-amount'>{percent} · {formatMoney(amount)}</Text>
         </View>
         <View className='adm-bar-track'>
