@@ -1,15 +1,15 @@
-import { useState } from 'react'
-import Taro, { useDidShow, useRouter } from '@tarojs/taro'
-import { Image, ScrollView, Text, View } from '@tarojs/components'
+import { useEffect, useRef, useState } from 'react'
+import Taro, { useDidShow, useReady, useRouter } from '@tarojs/taro'
+import { Canvas, ScrollView, Text, View } from '@tarojs/components'
 import type { Table } from '@star/api'
 import { api } from '../../../services/request'
 import { describeError } from '../../api/admin'
 import AdminTabs from '../../components/AdminTabs'
 import StatusTag, { type TagTone } from '../../components/StatusTag'
 import type { Breakdown } from '../../types'
+import { drawFloorPlan, hitTestFloorPlan, type FloorPlanTableState } from '../../utils/floor-plan-renderer'
 import { formatDuration, tableStatusLabel } from '../../utils/money'
-import { floorPlanSlot, MAP_LEGEND, tableMapAppearance } from '../../utils/table-map'
-import FLOOR_PLAN_SRC from '../../../static/floor-plan.svg'
+import { MAP_LEGEND, tableMapAppearance } from '../../utils/table-map'
 import './index.css'
 
 function toneOf(status: Table['status']): TagTone {
@@ -26,6 +26,27 @@ export default function Tables() {
   const [selectedId, setSelectedId] = useState<string>()
   const [busy, setBusy] = useState(false)
   const [zoomed, setZoomed] = useState(false)
+  const [canvasWidth, setCanvasWidth] = useState(0)
+  const canvasNode = useRef<any>()
+  const canvasRect = useRef<{ left: number; top: number }>()
+
+  function queryCanvas() {
+    Taro.createSelectorQuery()
+      .select('#admFloorPlan')
+      .fields({ node: true, size: true, rect: true })
+      .exec((res: any) => {
+        const info = res?.[0]
+        if (!info?.node) return
+        canvasNode.current = info.node
+        canvasRect.current = { left: info.left, top: info.top }
+        setCanvasWidth(info.width)
+      })
+  }
+  useReady(() => queryCanvas())
+  useEffect(() => {
+    const timer = setTimeout(queryCanvas, 60)
+    return () => clearTimeout(timer)
+  }, [zoomed])
 
   async function load() {
     setBusy(true)
@@ -49,6 +70,36 @@ export default function Tables() {
 
   const selected = items.find(t => t.id === selectedId)
 
+  useEffect(() => {
+    const node = canvasNode.current
+    if (!node || canvasWidth <= 0) return
+    const dpr = Taro.getSystemInfoSync().pixelRatio || 1
+    node.width = Math.round(canvasWidth * dpr)
+    node.height = Math.round(canvasWidth * dpr)
+    const ctx = node.getContext('2d')
+    if (!ctx) return
+    const states: Record<string, FloorPlanTableState> = {}
+    items.forEach(table => {
+      states[table.code] = {
+        status: table.status,
+        selected: selectedId === table.id,
+        paused: table.reservationPaused,
+        duration: formatDuration(seconds[table.id] ?? 0),
+      }
+    })
+    drawFloorPlan(ctx, { width: canvasWidth, height: canvasWidth, dpr, states })
+  }, [canvasWidth, items, selectedId, seconds])
+
+  function handleCanvasTap(event: any) {
+    const rect = canvasRect.current
+    if (!rect || canvasWidth <= 0) return
+    const x = (event?.detail?.x ?? event?.touches?.[0]?.clientX ?? 0) - rect.left
+    const y = (event?.detail?.y ?? event?.touches?.[0]?.clientY ?? 0) - rect.top
+    const code = hitTestFloorPlan(x, y, canvasWidth, canvasWidth)
+    const hit = code ? items.find(table => table.code === code) : undefined
+    if (hit) setSelectedId(hit.id)
+  }
+
   return <View className='adm-tables'>
     <View className='adm-tables-head'>
       <Text className='adm-tables-title'>实时台态</Text>
@@ -64,24 +115,13 @@ export default function Tables() {
       </View>
       <ScrollView className='adm-map-scroll' scrollX={zoomed} scrollY={false}>
         <View className={`adm-map${zoomed ? ' adm-map--zoomed' : ''}`}>
-          <Image className='adm-map-plan' src={FLOOR_PLAN_SRC} mode='widthFix' />
-          {items.map(table => {
-            const appearance = tableMapAppearance(table.status)
-            const slot = floorPlanSlot(table.code)
-            return <View
-              className={`adm-map-hit ${appearance.className}${selectedId === table.id ? ' adm-map-hit--selected' : ''}`}
-              style={{
-                left: `${table.mapX}%`,
-                top: `${table.mapY}%`,
-                width: `${slot.width}%`,
-                height: `${slot.height}%`,
-              }}
-              hoverClass='adm-map-hover'
-              key={table.id}
-              onClick={() => setSelectedId(table.id)}>
-              <View className='adm-map-status-dot' />
-            </View>
-          })}
+          <Canvas
+            id='admFloorPlan'
+            type='2d'
+            className='adm-map-canvas'
+            style={{ height: `${canvasWidth}px` }}
+            onClick={handleCanvasTap}
+          />
         </View>
       </ScrollView>
       <View className='adm-map-legend'>
@@ -92,7 +132,7 @@ export default function Tables() {
           </View>
         ))}
       </View>
-      <View className='adm-map-note'>图上彩色边框与角标为实时台态，底图与经理提供的平面布置图一致</View>
+      <View className='adm-map-note'>矢量绘制经理原稿平面布置图，球台状态、选中高亮与用台时长实时联动；点选球台查看明细</View>
       {selected && <View className='adm-map-detail'>
         <Text className='adm-map-detail-title'>{selected.code} 号台 · {tableMapAppearance(selected.status).label}</Text>
         <Text className='adm-map-detail-meta'>{selected.type} · 用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>

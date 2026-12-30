@@ -14,7 +14,7 @@
 | `appeals` | 押金申诉管理：营业日/状态筛选、申诉原因与说明、脱敏尾号、处理意见（最多 200 字）、同意并退款/驳回、409 刷新不重试 |
 | `table-revenue` | 各台收入与单台台费（团购按平台显示价计入台费、与常规消费分列，团购营收按实收）、单台球台账目入口 |
 | `deposit` | 新预约押金提示金额配置（默认 20 元） |
-| `tables` | 球房平面布置图（与经理提供的 `台球厅平面布置图.svg` 逐字节一致，`src/static/floor-plan.svg`；按 `mapX/mapY` 叠加实时台态边框与角标、适屏/放大切换、点击选中联动）、只读实时台态、用台时长入口 |
+| `tables` | 球房平面布置图（由 `src/static/floor-plan.svg` 编译为矢量场景 `floor-plan-scene.ts`，Canvas 2D 逐元素绘制而非贴图；球台节点按编号绑定实时台态描边、状态胶囊、选中高亮与用台时长，命中检测支持点选联动，适屏/放大切换）、只读实时台态、用台时长入口 |
 | `table-manage` | 球台列表、新增/编辑/整台停用启用、独立暂停线上预约开关 |
 | `attendance` | 打卡人数、在岗人数、工时合计 |
 | `usage` | 用台时长热区与排行 |
@@ -53,11 +53,11 @@ pnpm dev:web
 - **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:8080` 访问（本机为 `10.69.87.58` / `192.168.43.5`），小程序用 `API_ORIGIN=http://<本机局域网IP>:8080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
 - **持久化**：Docker 不可用时可绕开内存沙盒，用 H2 文件库 `SPRING_DATASOURCE_URL='jdbc:h2:file:<repo>/.local/h2/rising-star;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'` 启动，重启不清空数据；`.local/` 已被 `.gitignore` 忽略。工作区另备一键脚本 `tools/start-persistent-sandbox.ps1`（-Port 8080 -BindAddress 0.0.0.0）。要恢复干净演示数据，先停后端再删 `.local/h2/rising-star.*` 后重启。
 
-## 最近一次验收（2026-12-30 22:45，平面布置图与品牌统一）
+## 最近一次验收（2026-12-30 23:50，矢量台态层置顶与实机复测）
 
-- 全仓 `typecheck` 通过；Vitest 10 个文件 45/45 通过（新增 `table-map.test.ts` 11 张球台外框尺寸校验）；后端 `mvn clean verify` 39/39 通过。
-- 平面布置图采用经理提供的原版 SVG（`src/static/floor-plan.svg`，与源文件逐字节一致），经 webpack 输出为 `dist/static/floor-plan.svg`；`Image mode='widthFix'` 原比例渲染，默认适屏、可切「放大查看」横向滚动；按后端 `mapX/mapY` 叠加彩色边框与角标，点击联动详情卡。品牌标识在三端与后端 `PortalPolicy.STORE_NAME` 统一为「明日之星台球俱乐部」。
-- 微信开发者工具点测截图 35–40：新品牌登录页/首页、新平面图适屏态、放大态、点选球台详情与缩放切换均正常。
+- 全仓 `typecheck` 通过；Vitest 11 个文件 49/49 通过（新增 `table-map.test.ts` 11 张球台外框尺寸校验、`floor-plan-renderer.test.ts` 4 项矢量场景/命中检测/叠加顺序校验）；后端 `mvn clean verify` 39/39 通过。
+- 平面布置图不是贴图：由 `scripts/generate-floor-plan-scene.cjs` 将经理原稿 `src/static/floor-plan.svg` 解析为 224 个矢量元素（含 11 组球台外框与台呢），页面用 Canvas 2D 逐元素绘制，几何/文字/比例尺与原稿一致；每张球台的台呢填充色、外框描边、状态胶囊、选中光晕与用台时长均由实时台态驱动（沿用原稿五色对应空闲/已预约/常规消费/团购消费/停用），命中检测支持点选联动详情卡，默认适屏、可切「放大查看」横向滚动。品牌标识在三端与后端 `PortalPolicy.STORE_NAME` 统一为「明日之星台球俱乐部」。
+- 微信开发者工具点测截图 35–40：新品牌登录页/首页、新平面图适屏态、放大态、点选球台详情与缩放切换均正常；41–43 复测矢量台态角标/高亮置顶后的适屏态、点选 06 号台详情与放大态文字清晰度，均正常。
 - Taro `build --type weapp` 编译成功（9.05s，17 entries），`dist/app.json` 中 `pkg-admin` 含 11 页，`dist/common.js` 注入 `http://127.0.0.1:8080`。构建须单独前台运行 `CI=true TARO_DISABLE_TELEMETRY=1 ../../node_modules/.bin/taro build --type weapp`；新增页面先执行 `node scripts/routes.cjs` 由 `routes.json` 生成 `app.config.ts`。
 - PR #5 `b56b4e9` 合入后，正式 `GET /admin/reservations`、`GET/PATCH /admin/appeals` 已上线；8080 持久化 H2 已从 v6 平滑升级至 v9（备份 `.local/h2/rising-star.mv.db.bak-20261230-2215`），分包内契约封装自动识别新接口并显示「整合版管理员契约」，旧后端仍降级到「本机演练口径」。
 - 注意：`/dev/**` 演练接口仅在内内存沙盒（如 8082，`MemorySandbox` 条件）注册，持久化 H2 上不暴露；四套端到端脚本需在 8082 内存沙盒运行，8080 用于日常持久化点测。
