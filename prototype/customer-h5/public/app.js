@@ -443,23 +443,31 @@
   };
 
   /* ---------- 选台预约（地图） ---------- */
+  // Top center of each lamp in the shared 390 × 844 plan. The light, caption and tap area move together.
   const TILE = {
-    '03': { code: [66.9, 343.4, 18], state: [61.0, 365.4, 12], tlabel: [77.9, 382.4], hit: [45, 315.4, 66, 86.2] },
-    '02': { code: [151.2, 343.4, 18], state: [144.8, 365.4, 12], tlabel: [160.2, 382.4], hit: [128, 315.4, 65, 86.2] },
-    '01': { code: [236.3, 343.4, 18], state: [229.1, 365.4, 12], tlabel: [242.9, 382.4], hit: [211, 315.4, 64, 86.2] },
-    '04': { label: [58.3, 462.4, 12.5], tlabel: [85.2, 475.1, 7.6], hit: [41, 433.9, 88, 62.8] },
-    '06': { code: [171.1, 474.5, 18], state: [165.1, 496.5, 12], tlabel: [178.8, 513.4], hit: [149, 442.0, 60, 91.6] },
-    '07': { code: [248.6, 474.5, 18], state: [242.2, 496.5, 12], tlabel: [256.6, 513.4], hit: [226, 442.0, 61, 91.6] },
-    '08': { code: [325.2, 474.5, 18], state: [314.2, 496.0, 11], tlabel: [332.9, 513.4], hit: [301, 442.0, 62, 91.6] },
-    '05': { label: [58.3, 540.0, 12.5], tlabel: [85.2, 552.7, 7.6], hit: [41, 512.9, 88, 61.0] },
-    '11': { code: [173.0, 582.2, 18], state: [165.1, 604.2, 12], tlabel: [178.8, 621.2], hit: [149, 545.2, 60, 91.6] },
-    '10': { code: [252.4, 582.2, 18], state: [242.2, 604.2, 12], tlabel: [256.6, 621.2], hit: [226, 545.2, 61, 91.6] },
-    '09': { code: [324.8, 582.2, 18], state: [318.9, 604.2, 12], tlabel: [332.9, 621.2], hit: [301, 545.2, 62, 91.6] }
+    '03': [77.5, 310.5], '02': [161.5, 310.5], '01': [245.5, 310.5],
+    '04': [85, 437, 'wide'], '05': [85, 514.5, 'wide'],
+    '06': [181.5, 442], '07': [258.5, 442], '08': [335.5, 442],
+    '11': [181.5, 549.5], '10': [258.5, 549.5], '09': [335.5, 549.5]
   };
-  const STATE_TEXT = { FREE: '可预约', OCCUPIED: '已占用', HELD: '已保留', RESERVED: '已预约', PAUSED: '暂停预约', CLOSED: '暂不可约' };
-  const STATE_COLOR = { FREE: '#a8f6c0', OCCUPIED: '#f7e9dd', HELD: '#f3e3a9', RESERVED: '#f3e3a7', PAUSED: '#c7d3c9', CLOSED: '#c7d3c9' };
+  const STATE_TEXT = { FREE: '可预约', OCCUPIED: '已占用', HELD: '已保留', RESERVED: '已预约', PAUSED: '暂停中', CLOSED: '暂不可约' };
+  function mapStatus(t) {
+    if (t.pendingPayment) return { tone: 'busy', text: '待支付' };
+    const tone = t.state === 'FREE' ? 'free'
+      : ['OCCUPIED', 'HELD', 'RESERVED'].includes(t.state) ? 'busy' : 'paused';
+    return { tone, text: STATE_TEXT[t.state] || STATE_TEXT.CLOSED };
+  }
   // The artwork is a 390 × 844 fixed stage. Reuse its mahjong icon in the new interactive slot.
   const MJ_TILE = { x: 33, y: 236, w: 142, h: 62 };
+  function tableFrame(t) {
+    if (isMj(t)) return MJ_TILE;
+    const slot = TILE[t.code];
+    if (!slot) return null;
+    const [cx, y, wide] = slot;
+    const w = wide ? 92 : 61;
+    return { x: cx - w / 2, y, w, h: wide ? 58 : 93, wide };
+  }
+
   function mapDecorations(el, data) {
     const layer = document.createElement('div');
     layer.className = 'map-live';
@@ -470,24 +478,41 @@
       deposit.textContent = '预约押金 ' + moneyInt(data.store.depositAmount);
       layer.appendChild(deposit);
     }
-    const room = data.tables.find(isMj);
-    if (room) {
+    for (const t of data.tables) {
+      const frame = tableFrame(t);
+      if (!frame) continue;
+      const { x, y, w, h, wide } = frame;
+      const { tone, text } = mapStatus(t);
+      const room = isMj(t);
       const card = document.createElement('div');
-      card.className = 'map-room';
-      card.dataset.state = room.pendingPayment ? 'RESERVED' : room.state;
-      const { x, y, w, h } = MJ_TILE;
+      card.className = room ? 'map-room' : wide ? 'map-table wide' : 'map-table';
+      card.dataset.code = t.code;
+      card.dataset.tone = tone;
       Object.assign(card.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
       const title = document.createElement('strong');
-      title.textContent = '麻将室';
+      title.textContent = room ? '麻将室' : t.code;
       const status = document.createElement('span');
-      status.textContent = room.pendingPayment ? '待支付' : STATE_TEXT[room.state];
+      status.textContent = text;
       card.append(title, status);
+      if (!room) {
+        const type = document.createElement('small');
+        type.textContent = pdfType(t);
+        card.appendChild(type);
+      }
       layer.appendChild(card);
     }
+    const legend = document.createElement('div');
+    legend.className = 'map-legend';
+    for (const state of ['FREE', 'OCCUPIED', 'PAUSED']) {
+      const item = document.createElement('span');
+      const { tone, text } = mapStatus({ state });
+      item.dataset.tone = tone;
+      item.textContent = text;
+      legend.appendChild(item);
+    }
+    layer.appendChild(legend);
     el.appendChild(layer);
   }
-
-  function centeredX(cx, text, s, ls) { const w = String(text).length * s + (String(text).length - 1) * (ls || 0); return Math.round((cx - w / 2) * 10) / 10; }
 
   SCREENS.map = async function () {
     resetStage();
@@ -496,9 +521,10 @@
     const mine = d.myActive;
     const myCode = mine ? mine.tableCode : null;
     const banner = !!mine;
-    const tplName = banner ? (myCode === '03' ? 'map_03' : myCode === '06' ? 'map_06' : 'map_mj') : 'map_none';
+    // The generic banner has no baked-in reservation markers between tables.
+    const tplName = banner ? 'map_mj' : 'map_none';
     const base = await getTpl(tplName);
-    const freeCount = d.tables.filter((t) => t.state === 'FREE').length;
+    const freeCount = d.tables.filter((t) => mapStatus(t).tone === 'free').length;
     // 模板只保留：头部(y<140)、底部说明(y>=740)、固定艺术字(fix)；台位文字全部按实时数据生成
     let rows = base.filter((r) => r.fix || r.y < 140 || r.y >= 740);
     rows = rows.map((r) => {
@@ -511,38 +537,15 @@
       }
       if (/^已为你保留/.test(t)) return Object.assign(r, { t: '已为你保留' + tableNameOf(myCode) });
       if (t === '剩余24:36') return Object.assign(r, { t: '剩余', _cd: { prefix: '剩余 ', seconds: mine ? mine.remainingSeconds : 0, onZero: () => refresh() } });
-      if (banner && r.y >= 740 && (t === '03 号台' || t === '06 号台' || t === '麻将桌')) return Object.assign(r, { t: tableNameOf(myCode) });
-      if (banner && r.y >= 740 && (t === '脸谱斯诺克' || t === '银腿斯诺克' || t === '麻将')) return Object.assign(r, { t: pdfType(mine) });
+      if (banner && r.y >= 740 && t === '麻将桌') return Object.assign(r, { t: tableNameOf(myCode) });
+      if (banner && r.y >= 740 && t === '麻将') return Object.assign(r, { t: pdfType(mine) });
       return r;
     }).filter(Boolean);
     const hits = [HIT_BACK(() => go('home', {}, { replace: true }))];
     for (const t of d.tables) {
-      const st = t.state;
-      const stText = t.pendingPayment ? '待支付' : STATE_TEXT[st] || st;
-      const stColor = STATE_COLOR[st] || STATE_COLOR.CLOSED;
-      if (isMj(t)) {
-        hits.push({ ...MJ_TILE, label: '麻将室 · ' + stText, onTap: () => go('detail', { tableId: t.id }) });
-        continue;
-      }
-      const spec = TILE[t.code]; if (!spec) continue;
-      if (spec.label) {
-        rows.push({ t: t.code + ' ' + stText, x: spec.label[0], y: spec.label[1], s: spec.label[2], rot: 0, color: stColor });
-        // 横向窄卡(04/05)同样在状态下方空余处标台型
-        const tl = t.typeLabel || pdfType(t);
-        rows.push({ t: tl, x: centeredX(spec.tlabel[0], tl, spec.tlabel[2], 0.02), y: spec.tlabel[1], s: spec.tlabel[2], rot: 0, color: '#d6efe2', ls: 0.02 });
-      } else {
-        rows.push({ t: t.code, x: spec.code[0], y: spec.code[1], s: spec.code[2], rot: 0, color: '#f8fff5' });
-        rows.push({ t: stText, x: spec.state[0], y: spec.state[1], s: spec.state[2], rot: 0, color: stColor });
-        if (st === 'HELD') {
-          if (t.code === '06') rows.push({ t: '06为你保留', x: 245, y: 478.8, s: 13, rot: 0, color: '#fbfff5' });
-          else rows.push({ t: t.code + '为你保留', x: 73, y: 391.7, s: 13, rot: 0, color: '#8f6538' });
-        }
-        // 台型小字：标在「可预约/已预约…」下面的空余处
-        const typeText = t.typeLabel || pdfType(t);
-        rows.push({ t: typeText, x: centeredX(spec.tlabel[0], typeText, 9.2, 0.05), y: spec.tlabel[1], s: 9.2, rot: 0, color: '#d6efe2', ls: 0.05 });
-      }
-      const h = spec.hit;
-      hits.push({ x: h[0], y: h[1], w: h[2], h: h[3], onTap: () => go('detail', { tableId: t.code }) });
+      const frame = tableFrame(t);
+      if (!frame) continue;
+      hits.push({ ...frame, label: tableName(t) + ' · ' + mapStatus(t).text, onTap: () => go('detail', { tableId: t.id }) });
     }
     // 底部操作
     if (banner) {

@@ -161,14 +161,48 @@ body {
   content: ''; position: absolute; width: 54px; height: 47px; left: 7px; top: 7px;
   background: var(--plan) -191px -230px / 390px 844px no-repeat; border-radius: 7px;
 }
-.map-room span { font-size: 12px; color: #cac6c0; }
-.map-room span::before {
-  content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
-  margin: 0 5px 2px 0; background: currentColor; box-shadow: 0 0 5px currentColor;
+/* Status controls both the lamp and its caption. Each lamp covers the baked-in example color. */
+.map-live [data-tone="free"] { --light: #47f789; --ink: #a2fac0; --rim: #daffe6; }
+.map-live [data-tone="busy"] { --light: #ff594d; --ink: #ffada5; --rim: #ffdfd7; }
+.map-live [data-tone="paused"] { --light: #969da1; --ink: #d2d6d7; --rim: #e1e5e6; }
+.map-table {
+  position: absolute; text-align: center; line-height: 1; padding-top: 31px;
+  color: #f8fff5; font-size: 12px; white-space: nowrap;
 }
-.map-room[data-state="FREE"] span { color: #93f6af; }
-.map-room[data-state="OCCUPIED"] span { color: #ff9984; }
-.map-room:is([data-state="RESERVED"], [data-state="HELD"]) span { color: #ffda79; }
+.map-table::before {
+  content: ''; position: absolute; inset: 0 4px auto; height: 8px;
+  background: #37291d; border: 1px solid #ab875b; border-radius: 3px;
+  box-sizing: border-box; box-shadow: 0 0 3px 2px #261d16;
+}
+.map-table::after {
+  content: ''; position: absolute; inset: 7px 0 auto; height: 23px;
+  border-radius: 6px 6px 2px 2px;
+  background:
+    radial-gradient(circle at 4px 5px, #19120f 2px, #b68a55 2.8px, transparent 3.5px),
+    radial-gradient(circle at calc(100% - 4px) 5px, #19120f 2px, #b68a55 2.8px, transparent 3.5px),
+    linear-gradient(90deg, #563520, transparent 14%, transparent 86%, #563520),
+    linear-gradient(#fff5, transparent 38%, #0a271d44 65%, #10291e), var(--light);
+  box-shadow: 0 1px 2px #10291e;
+}
+.map-table strong { display: block; font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+.map-table strong::before {
+  content: ''; position: absolute; z-index: 1; inset: 4px 7px auto; height: 3px;
+  border-radius: 3px; background: var(--rim); box-shadow: 0 1px 5px 1px var(--light);
+}
+.map-table span, .map-room span { font-size: 12px; color: var(--ink); font-weight: 600; }
+.map-table small { display: block; margin-top: 4px; font-size: 8.5px; color: #e1eee8; }
+.map-table.wide { padding-top: 20px; }
+.map-table.wide::after { height: 10px; }
+.map-table.wide strong { display: inline; margin-right: 4px; font-size: 12.5px; }
+.map-table.wide small { margin-top: 2px; font-size: 8px; }
+.map-legend {
+  position: absolute; inset: 695px 0 auto; display: flex; gap: 24px; justify-content: center;
+  font-size: 12px; color: #f2f5ed; text-shadow: 0 1px 2px #081d16;
+}
+.map-room span::before, .map-legend span::before {
+  content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin: 0 6px 2px 0; background: var(--light); box-shadow: 0 0 5px var(--light);
+}
 .room-hit { background: transparent; padding: 0; border: 0; border-radius: 10px; }
 .room-hit:focus-visible { outline: 2px solid #ffe1a2; }
 
