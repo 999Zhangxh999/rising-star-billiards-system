@@ -13,7 +13,7 @@ export default defineConfig({
   cache: { enable: false },
   plugins: ['@tarojs/plugin-framework-react', '@tarojs/plugin-platform-weapp'],
   defineConstants: {
-    API_ORIGIN: JSON.stringify(process.env.API_ORIGIN || 'http://127.0.0.1:8080'),
+    API_ORIGIN: JSON.stringify(process.env.API_ORIGIN || 'http://127.0.0.1:18080'),
   },
   alias: { '@star/api': path.resolve(__dirname, '../../../packages/api/src') },
   mini: {

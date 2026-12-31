@@ -34,26 +34,30 @@
 
 默认接口地址 `http://127.0.0.1:8080`，在 `apps/billiard-miniapp/config/index.ts` 构建时通过 `API_ORIGIN` 注入（已编入 `dist/common.js`）。后端换端口时必须带 `API_ORIGIN` 重新编译小程序。
 
-```powershell
-# 仓库根目录，首次启动会生成 .env.local 并打印 staff01 / admin01 密码
-./scripts/start-sandbox.ps1 -Port 8080
+```bat
+:: 仓库根目录，统一 MySQL 联调（需 Docker Desktop，首次启动生成 .env.local）
+scripts\start-all.cmd
 
-# 小程序编译（微信开发者工具导入 apps/billiard-miniapp，miniprogramRoot 为 dist/）
-pnpm build:weapp
-
-# 吧台网页（Vite 代理 /api 与 /ws 到 127.0.0.1:8080，默认 5173）
-pnpm dev:web
+:: 单独编译小程序（API_ORIGIN 默认 18080；微信开发者工具导入 apps/billiard-miniapp）
+set "API_ORIGIN=http://127.0.0.1:18080" && pnpm build:weapp
 ```
 
 `.env.local` 不入库，保存 `STAFF_PASSWORD` / `ADMIN_PASSWORD` / `JWT_SECRET` 等本机凭据；B 端用 `staff01`、C 端用 `admin01` 登录。
 
-### 端口切换、内网与持久化
+### 统一联调端口、内网与持久化
 
-- **端口切换**：后端换到 18080 时，网页设 `API_ORIGIN=http://127.0.0.1:18080`（或运行 `scripts/start-web-mysql.cmd`，网页 5174 + API 18080）；小程序必须带同一 `API_ORIGIN` 重新编译，例如 `$env:API_ORIGIN='http://127.0.0.1:18080'; pnpm build:weapp`。当前 dist 编入 `http://127.0.0.1:8080`，后端保持在 8080 无需重编。
-- **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:8080` 访问（本机为 `10.69.87.58` / `192.168.43.5`），小程序用 `API_ORIGIN=http://<本机局域网IP>:8080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
-- **持久化**：Docker 不可用时可绕开内存沙盒，用 H2 文件库 `SPRING_DATASOURCE_URL='jdbc:h2:file:<repo>/.local/h2/rising-star;MODE=MySQL;DATABASE_TO_LOWER=TRUE;AUTO_SERVER=TRUE'` 启动，重启不清空数据；`.local/` 已被 `.gitignore` 忽略。工作区另备一键脚本 `tools/start-persistent-sandbox.ps1`（-Port 8080 -BindAddress 0.0.0.0）。要恢复干净演示数据，先停后端再删 `.local/h2/rising-star.*` 后重启。
+- **统一基线（2026-12-31）**：团队 `develop` 已切换为 MySQL 统一后端，启动器 `scripts\start-all.cmd` 固定 `API_ORIGIN=http://127.0.0.1:18080`，并校验 `apps/billiard-miniapp/dist` 的 JS 必须包含 `18080` 且不含 `8080`。小程序重编命令：`$env:API_ORIGIN='http://127.0.0.1:18080'; pnpm build:weapp`；吧台 5174、顾客 H5 8787 与小程序共用 18080，三端通过 `/api/v1/dev/integration` 的 `instance` 比对是否连到同一后端。当前 dist 编入 `http://127.0.0.1:18080`。
+- **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:18080` 访问，小程序用 `API_ORIGIN=http://<本机局域网IP>:18080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
+- **持久化 / 临时沙盒**：MySQL 模式由 `scripts\start-mysql.ps1` 启动 Docker MySQL 8 + Redis 7（首次 `.env.local` 自动生成）。无 Docker 时可单独运行 `scripts/start-sandbox.ps1 -Port 18080` 启动 H2 内存沙盒做页面与契约联调，或 `.\tools\start-persistent-sandbox.ps1 -Port 8080 -BindAddress 0.0.0.0` 使用 H2 文件库持久化；`.local/` 已被 `.gitignore` 忽略。H2 沙盒与 MySQL 模式须分开运行，不可同时占用同一端口。
 
-## 最近一次验收（2026-12-30 23:50，矢量台态层置顶与实机复测）
+## 最近一次验收（2026-12-31，对齐统一 MySQL 联调基线）
+
+- 经理 `develop@0e88284` 已合入统一 MySQL 联动：正式 `GET /api/v1/admin/reservations`、`GET/PATCH /api/v1/admin/appeals` 与 `StoreFlowTest` 跨端核账测试均在；新增 `/api/v1/dev/integration` 连接核对接口。C 端分包内契约封装无需改动，直接命中 FORMAL `/admin/**`。
+- 小程序以 `API_ORIGIN=http://127.0.0.1:18080` 重编，`dist` 全量 JS 仅含 `18080`、不含 `8080`，满足 `scripts/start-all.ps1` 的统一后端校验；吧台网页重建后品牌统一为「明日之星台球俱乐部」。
+- 独立验收：`pnpm typecheck` 通过；Vitest 11 文件 49/49；H5 网关 3/3；后端 `mvn clean verify` 40/40（含 `StoreFlowTest` 22 项跨端核账）；Taro weapp 7.13s 编译成功；按 `start-all.ps1` 规则核对 20 个 dist JS 全部含 `18080` 且不含 `8080`。在 18080 H2 内存沙盒按序复跑四套端到端：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 21/21、`verify-admin-reservations.ts` 26/26、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`）。
+- 本机未安装 Docker Desktop，MySQL 容器模式与 `scripts/start-all.ps1 -CheckOnly`（要求 `/api/v1/dev/integration` 返回 `mysql=true`）须在有 Docker 的环境复跑；当前 18080 为 H2 内存沙盒，仅用于契约与界面联调。
+
+## 历史验收（2026-12-30 23:50，矢量台态层置顶与实机复测）
 
 - 全仓 `typecheck` 通过；Vitest 11 个文件 49/49 通过（新增 `table-map.test.ts` 11 张球台外框尺寸校验、`floor-plan-renderer.test.ts` 4 项矢量场景/命中检测/叠加顺序校验）；后端 `mvn clean verify` 39/39 通过。
 - 平面布置图不是贴图：由 `scripts/generate-floor-plan-scene.cjs` 将经理原稿 `src/static/floor-plan.svg` 解析为 224 个矢量元素（含 11 组球台外框与台呢），页面用 Canvas 2D 逐元素绘制，几何/文字/比例尺与原稿一致；每张球台的台呢填充色、外框描边、状态胶囊、选中光晕与用台时长均由实时台态驱动（沿用原稿五色对应空闲/已预约/常规消费/团购消费/停用），命中检测支持点选联动详情卡，默认适屏、可切「放大查看」横向滚动。品牌标识在三端与后端 `PortalPolicy.STORE_NAME` 统一为「明日之星台球俱乐部」。
