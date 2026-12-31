@@ -13,9 +13,9 @@
 | `reservations` | 预约情况明细：营业日/8 状态全量筛选、分页、台号、称呼、脱敏手机号、押金与退款状态、申诉状态、支付/到店截止时间 |
 | `appeals` | 押金申诉管理：营业日/状态筛选、申诉原因与说明、脱敏尾号、处理意见（最多 200 字）、同意并退款/驳回、409 刷新不重试 |
 | `table-revenue` | 各台收入与单台台费（团购按平台显示价计入台费、与常规消费分列，团购营收按实收）、单台球台账目入口 |
-| `deposit` | 新预约押金提示金额配置（默认 20 元） |
-| `tables` | 球房平面布置图（由 `src/static/floor-plan.svg` 编译为矢量场景 `floor-plan-scene.ts`，Canvas 2D 逐元素绘制而非贴图；球台节点按编号绑定实时台态描边、状态胶囊、选中高亮与用台时长，命中检测支持点选联动，适屏/放大切换）、只读实时台态、用台时长入口 |
-| `table-manage` | 球台列表、新增/编辑/整台停用启用、独立暂停线上预约开关 |
+| `deposit` | 全店新预约押金提示金额配置（球台与麻将室共用，默认 20 元，仅影响新预约） |
+| `tables` | 球房平面布置图（由 `src/static/floor-plan.svg` 编译为矢量场景 `floor-plan-scene.ts`，Canvas 2D 逐元素绘制而非贴图；11 张球台与左上角 `MJ` 麻将室节点按编号绑定实时台态描边、状态胶囊、选中高亮与用台时长，命中检测支持点选联动，适屏/放大切换）、只读实时台态、用台时长入口 |
+| `table-manage` | 球台与麻将室列表、新增/编辑球台资料、整台停用启用、独立暂停线上预约开关（麻将室无「编辑资料」） |
 | `attendance` | 打卡人数、在岗人数、工时合计 |
 | `usage` | 用台时长热区与排行 |
 | `corrections` | 日结后错账更正审计记录 |
@@ -50,12 +50,13 @@ set "API_ORIGIN=http://127.0.0.1:18080" && pnpm build:weapp
 - **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:18080` 访问，小程序用 `API_ORIGIN=http://<本机局域网IP>:18080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
 - **持久化 / 临时沙盒**：MySQL 模式由 `scripts\start-mysql.ps1` 启动 Docker MySQL 8 + Redis 7（首次 `.env.local` 自动生成）。无 Docker 时可单独运行 `scripts/start-sandbox.ps1 -Port 18080` 启动 H2 内存沙盒做页面与契约联调，或 `.\tools\start-persistent-sandbox.ps1 -Port 8080 -BindAddress 0.0.0.0` 使用 H2 文件库持久化；`.local/` 已被 `.gitignore` 忽略。H2 沙盒与 MySQL 模式须分开运行，不可同时占用同一端口。
 
-## 最近一次验收（2026-12-31，对齐统一 MySQL 联调基线）
+## 最近一次验收（2026-12-31 13:20，V10 麻将室与负责人回复回归）
 
-- 经理 `develop@0e88284` 已合入统一 MySQL 联动：正式 `GET /api/v1/admin/reservations`、`GET/PATCH /api/v1/admin/appeals` 与 `StoreFlowTest` 跨端核账测试均在；新增 `/api/v1/dev/integration` 连接核对接口。C 端分包内契约封装无需改动，直接命中 FORMAL `/admin/**`。
-- 小程序以 `API_ORIGIN=http://127.0.0.1:18080` 重编，`dist` 全量 JS 仅含 `18080`、不含 `8080`，满足 `scripts/start-all.ps1` 的统一后端校验；吧台网页重建后品牌统一为「明日之星台球俱乐部」。
-- 独立验收：`pnpm typecheck` 通过；Vitest 11 文件 49/49；H5 网关 3/3；后端 `mvn clean verify` 40/40（含 `StoreFlowTest` 22 项跨端核账）；Taro weapp 7.13s 编译成功；按 `start-all.ps1` 规则核对 20 个 dist JS 全部含 `18080` 且不含 `8080`。在 18080 H2 内存沙盒按序复跑四套端到端：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 21/21、`verify-admin-reservations.ts` 26/26、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`）。
-- 本机未安装 Docker Desktop，MySQL 容器模式与 `scripts/start-all.ps1 -CheckOnly`（要求 `/api/v1/dev/integration` 返回 `mysql=true`）须在有 Docker 的环境复跑；当前 18080 为 H2 内存沙盒，仅用于契约与界面联调。
+- 团队 `develop@169f0cb` 在 `0e88284` 之上合入 `bfd3e15`（V10 麻将室）与 `169f0cb`（顾客地图灯色）：`V10__mahjong_room.sql` 建立左上角 `MJ` 麻将室（12.49% / 12.49%），门店共 11 张球台 + 1 间麻将室，共用预约、计时、押金退款与营收统计流程；`@star/api` 提供 `MAHJONG_ROOM` 与 `tableName()`，C 端分包已同步适配命名、矢量图命中与实时状态、管理页双开关、押金共用说明与 CSV 导出。正式 `GET /api/v1/admin/reservations`、`GET/PATCH /api/v1/admin/appeals` 仍直接命中 FORMAL `/admin/**`。
+- 小程序以 `API_ORIGIN=http://127.0.0.1:18080` 重编，`dist` 全量 20 个 JS 无 `8080` 残留、入口注入 `18080`，满足 `scripts/start-all.ps1` 的统一后端校验。
+- 独立验收：`pnpm typecheck` 通过；Vitest 11 文件 51/51；H5 网关 3/3；后端 `mvn clean verify` 42/42（含 V10 迁移与 `StoreFlowTest` 跨端核账）；Taro weapp 14.64s 编译成功（17 entries）。在最新代码的 18080 H2 内存沙盒按序复跑四套端到端：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 21/21（自动适配 12 场地）、`verify-admin-reservations.ts` 26/26、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`）。
+- 微信开发者工具实机点测补拍 50–57（累计 57 张编号脱敏截图）：左上角麻将室矢量渲染与点选、管理页麻将室双开关、押金共用说明与 35.50→20.00 调价恢复、经营入口、预约情况明细、押金申诉正式契约；全程未调用 `VIEW_PHONE`。
+- 本机未安装 Docker Desktop，三端联合验收要求的 Docker MySQL 8 + Redis 7 与 `scripts/start-all.ps1 -CheckOnly`（`/api/v1/dev/integration` 返回 `mysql=true`）须在有 Docker 的环境复跑；当前 18080 为 H2 内存沙盒，仅用于契约与界面联调。
 
 ## 历史验收（2026-12-30 23:50，矢量台态层置顶与实机复测）
 
