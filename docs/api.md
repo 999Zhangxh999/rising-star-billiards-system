@@ -4,11 +4,19 @@
 
 老板端请参阅 [S14、S21 与经营报表联调说明](admin-contract.md)，含共享客户端、幂等键、错误码及接入示例。
 
-开发环境看 [Swagger UI](http://127.0.0.1:8080/swagger-ui.html)。以下路径均带前缀 `/api/v1`。共享类型在 [models.ts](../packages/api/src/models.ts)，请求方法在 [index.ts](../packages/api/src/index.ts)。暂未封装的方法可以经 `api.call<T>` 调用，方法中的路径不要重复写前缀。
+开发环境看 [Swagger UI](http://127.0.0.1:18080/swagger-ui.html)。以下路径均带前缀 `/api/v1`。共享类型在 [models.ts](../packages/api/src/models.ts)，请求方法在 [index.ts](../packages/api/src/index.ts)。暂未封装的方法可以经 `api.call<T>` 调用，方法中的路径不要重复写前缀。
 
 吧台新功能参阅 [换台、到期转常规及套餐维护](staff-sessions.md)。
 
 预约 V6 变更参阅 [三端联调说明](booking-v6.md)。
+
+## 麻将室和预约押金
+
+- GET /customer/map 返回门店押金和场地列表。麻将室的 code 为 MJ，typeCode 和 ballKind 均为 MAHJONG。用返回的 id 查详情及下单，旧库已配置的房间可能保留原 ID。
+- POST /customer/reservations 可传 {"tableId":"MJ","name":"小张","expectedDepositAmount":"20.00"}。共享客户端调用 api.customer.reserve(room.id, name, board.depositAmount)。金额传元的十进制字符串。旧客户端可省略确认金额，服务端始终从门店配置取价。
+- 若返回 409 DEPOSIT_CHANGED，重新读取详情并让顾客确认，用新幂等键提交。不能静默按新金额重试。已有订单始终按订单快照收退。
+- 老板使用 PUT /admin/config/deposit，示例请求体 {"amount":"35.50"}。共享方法为 api.admin.deposit("35.50")。该金额同时适用于球台与麻将室。
+- 已预约到店用 api.staff.arrive，现场散客用 api.staff.regular 或 api.staff.group。均复用原有开台和结账接口。
 
 ## 请求约定
 

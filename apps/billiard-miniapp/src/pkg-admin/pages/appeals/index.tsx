@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Input, Picker, Text, View } from '@tarojs/components'
@@ -168,7 +169,7 @@ export default function AppealsPage() {
         </View>
         {(item.tableCode || item.name || item.phoneLast4) && (
           <View className='adm-ap-person'>
-            <Text>{item.tableCode ? `${item.tableCode} 号台` : ''}{item.name ? ` · ${item.name}` : ''}</Text>
+            <Text>{item.tableCode ? tableName(item.tableCode) : ''}{item.name ? ` · ${item.name}` : ''}</Text>
             <Text className='adm-ap-phone'>{maskedAppealPhone(item.phoneLast4)}</Text>
           </View>
         )}

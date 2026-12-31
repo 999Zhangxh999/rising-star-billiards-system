@@ -159,7 +159,7 @@ V5 已在本机 MySQL 8.0.46 执行成功。staff01 和 admin01 已持久化，�
 - 锁台迁移（新库 V8，原吧台库 V6）关闭升级前未锁台的 WAIT_PAY 历史单及待支付记录，保留有效预约、历史账目及原有账号。自动入账从新版超时事件起执行，已日结旧账保持原值。
 
 
-## 整合版数据库升级到 V9
+## 整合版数据库升级到 V10
 
 同一版本号曾在两个分支表示不同的迁移。Spring Boot 的 MigrationHistory 从当前库的 flyway_schema_history 读取 V5 的 script 字段，自动选一条路径。**已有迁移记录保留，禁止手工删除历史、改校验和或执行 clean 清库。**
 
@@ -168,16 +168,17 @@ V5 已在本机 MySQL 8.0.46 执行成功。staff01 和 admin01 已持久化，�
 | 新库、V1–V4 或原顾客端库 | 顾客与申诉 | 普台演示数据 | 换台与接续 | 五分钟锁台 | 查询索引 |
 | 已运行吧台版 V5 或 V6 的库 | 换台与接续 | 五分钟锁台 | 顾客与申诉 | 普台演示数据 | 查询索引 |
 
-通用脚本在 db/migration，演示种子在 db/demo。两条历史路径分别在 db/portal、db/counter，只有 dev/test 加载演示数据。后续共用迁移从 V10 开始。识别不了 V5 时停止升级，先核查数据库来源。不要把两个目录同时加入 Flyway。旧分支不支持降级读取 V9，请使用独立数据库。
+通用脚本在 db/migration，演示种子在 db/demo。两条历史路径分别在 db/portal、db/counter，只有 dev/test 加载演示数据。V9 之后两条路径都执行 V10__mahjong_room.sql。该迁移在 billiard_table 中加入编号为 MJ 的麻将室，左上角中心坐标为 (12.49, 12.49)，沿用 table_occupancy、booking 和 consumption_order。原有 store_config.deposit_amount 不变。若已有同编号的麻将室，沿用原 ID、启停及暂停设置。升级前检查 MJ 编号是否被其他用途占用，存在冲突先核对数据，避免覆盖。识别不了 V5 时停止升级，先核查数据库来源。不要把两个目录同时加入 Flyway。旧分支不支持降级读取 V10，请使用独立数据库。
 
 1. 停止写入，先运行 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\backup-mysql.ps1`，确认 .local/backups 中存在本次备份。实际门店数据需先在副本演练。
 2. 确认原库来源。含未锁台旧逻辑的库升级到锁台版本时会关闭旧 WAIT_PAY 和对应待支付单。ACTIVE 保留。历史扣款不批量重算。原吧台 V6 已完成锁台迁移，不会再执行一次。
 3. 从仓库根目录用 `scripts\start-mysql.cmd -Port 18080` 启动。第一次切换分支需清理旧编译资源，启动脚本已执行 Maven clean，仅清理构建输出。
-4. 检查下列查询。确认最后版本为 9，success 为 1，演示库 09–11 为普台。再核对历史订单、待处理申诉和营业额。
+4. 检查下列查询。确认最后版本为 10，success 为 1，演示库 09–11 为普台，MJ 为麻将室。再核对历史订单、待处理申诉和营业额。
 
 ```sql
 SELECT version, script, success FROM flyway_schema_history ORDER BY installed_rank;
-SELECT code, type FROM billiard_table WHERE code IN ('09','10','11');
+SELECT code, type FROM billiard_table WHERE code IN ('09','10','11','MJ');
+SELECT deposit_amount FROM store_config;
 SELECT status, COUNT(*) AS total FROM booking_appeal GROUP BY status;
 SELECT business_day_id, SUM(deposit_revenue) AS retained FROM booking GROUP BY business_day_id;
 ```

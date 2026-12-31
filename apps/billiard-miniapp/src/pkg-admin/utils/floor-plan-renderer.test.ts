@@ -84,6 +84,22 @@ describe('球房平面布置图矢量场景', () => {
 })
 
 describe('Canvas 2D 矢量绘制', () => {
+  it('左上角麻将室可点选，实时区分待支付、暂停预约与团购', () => {
+    expect(hitTestFloorPlan(40, 40, 320, 320)).toBe('MJ')
+    expect(hitTestFloorPlan(160, 80, 800, 640)).toBe('MJ')
+    for (const [state, label] of [
+      [{ status: 'RESERVED', pendingPayment: true }, '待支付'],
+      [{ status: 'FREE', paused: true }, '暂停预约'],
+      [{ status: 'IN_USE_GROUP' }, '团购中'],
+    ] as const) {
+      const { ctx, calls } = createMockContext()
+      drawFloorPlan(ctx, { width: 320, height: 320, dpr: 2, states: { MJ: state } })
+      expect(calls.fillText).toContain('麻将室')
+      expect(calls.fillText).toContain(label)
+      expect(calls.fillText).not.toContain('（示意范围）')
+    }
+  })
+
   it('绘制静态原稿元素并按实时状态着色球台、写状态标签', () => {
     const { ctx, calls } = createMockContext()
     drawFloorPlan(ctx, {

@@ -170,7 +170,7 @@ public class PortalService {
         int remaining = remainingSeconds("WAIT_PAY".equals(row.status()) ? row.payDeadline() : row.expiresAt(), t);
         var type = PortalPolicy.tableType(row.tableType());
         return map("status", row.status(), "payDeadline", row.payDeadline(), "bookingId", row.id(), "ticketNo", ticketNo(row), "tableId", row.tableId(),
-                "tableCode", row.tableCode(), "typeLabel", type.label(), "ballKind", type.ballKind(),
+                "tableCode", row.tableCode(), "typeCode", type.code(), "typeLabel", type.label(), "ballKind", type.ballKind(),
                 "expiresAt", row.expiresAt(), "arriveBy", hhmm(row.expiresAt()),
                 "remainingSeconds", remaining, "remainingLabel", durationLabel(remaining),
                 "depositAmount", row.depositAmount());
@@ -431,7 +431,13 @@ public class PortalService {
 
     /* ------------------------------ 写入编排（由 Controller 包在 Store.write 幂等事务里） ------------------------------ */
 
-    public Map<String, Object> create(String actor, String tableId, String name) {
+    public Map<String, Object> create(String actor, String tableId, String name, String expectedDepositAmount) {
+        // Store.write holds the same lock used for the owner's configuration change and the booking snapshot.
+        if (expectedDepositAmount != null) {
+            com.billiard.manage.common.BusinessError.check(
+                    store.deposit().compareTo(com.billiard.manage.common.Money.parse(expectedDepositAmount)) == 0,
+                    "DEPOSIT_CHANGED", "预约押金已调整，请核对新金额后重新确认");
+        }
         var created = bookings.create(actor, tableId, name);
         return ticketById(created.bookingId());
     }

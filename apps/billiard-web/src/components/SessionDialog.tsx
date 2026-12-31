@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM, tableName } from '@star/api'
 import { Checkbox, Input, Modal, Radio, Select, Space } from 'antd'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -28,7 +29,7 @@ export function SessionDialog({ operation, run, done, busy }: {
     if (success) done()
   }
 
-  return <Modal open title={table.code + ' 号台 · ' + (closeId ? '关台' : bookingId ? '预约到店开台' : '现场开台')}
+  return <Modal open title={tableName(table.code) + ' · ' + (closeId ? '关台' : bookingId ? '预约到店开台' : '现场开台')}
     onCancel={done} onOk={submit} confirmLoading={busy} okText={closeId ? '确认关台' : '确认开台'}
     okButtonProps={{ disabled: Boolean(regularClose && !amount) || (group && (!confirmed || !packageId || !amount)) }}>
     <Space direction='vertical' size='middle' style={{ width: '100%' }}>
@@ -38,7 +39,7 @@ export function SessionDialog({ operation, run, done, busy }: {
         <Select style={{ width: '100%' }} placeholder='选择已独立核销的套餐'
           options={offers.data?.map(p => ({ label: p.name, value: p.id }))}
           onChange={id => { setPackage(id); setAmount(offers.data?.find(p => p.id === id)?.faceAmount ?? '') }} />
-        <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>团购已在原系统开台</Checkbox>
+        <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>{table.code === MAHJONG_ROOM ? '麻将室团购券已在平台核销' : '团购已在原系统开台'}</Checkbox>
       </>}
       {(group || regularClose) && <Input addonBefore={group ? '表面金额 ¥' : '现场实收 ¥'}
         inputMode='decimal' value={amount} onChange={e => setAmount(e.target.value)} placeholder='请输入金额，免费请填 0' />}

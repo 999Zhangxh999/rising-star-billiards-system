@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Text, View } from '@tarojs/components'
@@ -74,7 +75,7 @@ export default function TableRevenue() {
           url: `/pkg-admin/pages/ledger/index?businessDayId=${encodeURIComponent(dayId ?? '')}&tableId=${encodeURIComponent(row.tableId)}`,
         })}>
         <View className='adm-trev-card-top'>
-          <Text className='adm-trev-code'>{row.code} 号台</Text>
+          <Text className='adm-trev-code'>{tableName(row.code)}</Text>
           <Text className='adm-trev-fee'>台费 {formatMoney(row.tableFeeAmount)}</Text>
         </View>
         <View className='adm-trev-meta'>{row.orderCount} 笔 · 用台 {formatDuration(row.seconds)}</View>

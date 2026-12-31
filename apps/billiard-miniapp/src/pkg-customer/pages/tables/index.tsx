@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM, tableName } from '@star/api'
 import { useRef, useState } from 'react'
 import { Button, Input, Text, View } from '@tarojs/components'
 import { useDidHide, useDidShow, useUnload } from '@tarojs/taro'
@@ -49,7 +50,7 @@ export default function Tables() {
     <View className='title'>今日球台</View>
     <View className='note'>{board?.accepting ? '支付后最多保留 30 分钟，当日 24:00 截止' : '当前未开放预约'}</View>
     {order && <View className='surface'>
-      <View className='row'><Text>{order.tableCode} 号台 · 尾号 {order.phoneLast4}</Text><Text>{states[order.status]}</Text></View>
+      <View className='row'><Text>{tableName(order.tableCode)} · 尾号 {order.phoneLast4}</Text><Text>{states[order.status]}</Text></View>
       {order.status === 'WAIT_PAY' && order.paymentNo &&
         <Button disabled={busy} onClick={() => run(() => api.customer.simulate(order.paymentNo!))}>模拟支付 ¥{order.depositAmount}</Button>}
       {order.status === 'ACTIVE' && <>
@@ -61,9 +62,9 @@ export default function Tables() {
     <View className='surface'>
       <Input placeholder='称呼（默认模拟微信名）' maxlength={64} onInput={e => setName(e.detail.value)} />
       {board?.items.map(t => <View key={t.id} className='row'>
-        <Text>{t.code} 号 · {t.type}</Text>
+        <Text>{t.code === MAHJONG_ROOM ? '麻将室' : t.code + ' 号 · ' + t.type}</Text>
         {t.canReserve && !['ACTIVE', 'WAIT_PAY'].includes(order?.status ?? '') ?
-          <Button size='mini' disabled={busy} onClick={() => run(() => api.customer.reserve(t.id, name))}>预约 ¥{board.depositAmount}</Button>
+          <Button size='mini' disabled={busy} onClick={() => run(() => api.customer.reserve(t.id, name, board.depositAmount))}>预约 ¥{board.depositAmount}</Button>
           : <Text className='note'>{t.reservationPaused ? '暂停预约' : labels[t.status]}</Text>}
       </View>)}
     </View>

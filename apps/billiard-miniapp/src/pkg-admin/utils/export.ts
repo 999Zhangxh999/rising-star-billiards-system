@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import type { Ledger } from '@star/api'
 import { formatClock, formatMoney, ledgerTypeLabel } from './money'
 
@@ -22,7 +23,7 @@ export function buildLedgerCsv(
     const status = row.type === 'DEPOSIT' ? '押金收入' : row.status === 'CLOSED' ? '已结束' : '使用中'
     const cells = [
       dayLabel,
-      tableMap[row.tableId] ? `${tableMap[row.tableId]}号台` : '未关联球台',
+      tableMap[row.tableId] ? tableName(tableMap[row.tableId], '号台') : '未关联球台',
       ledgerTypeLabel(row.type, row.channel),
       formatClock(row.startedAt),
       String(Math.floor((row.seconds || 0) / 60)),
@@ -37,7 +38,7 @@ export function buildLedgerCsv(
 
 export function ledgerFileName(dayLabel: string, tableCode?: string, channelLabel?: string): string {
   const safeDay = dayLabel.replace(/[^\d年月日-]/g, '') || '营业日'
-  const safeTable = tableCode ? `${tableCode}号台` : '全部球台'
+  const safeTable = tableCode ? tableName(tableCode, '号台') : '全部球台'
   const safeChannel = channelLabel ? `-${channelLabel.replace(/[^\u4e00-\u9fa5A-Za-z0-9]/g, '')}` : ''
   return `账目-${safeDay}-${safeTable}${safeChannel}.csv`
 }

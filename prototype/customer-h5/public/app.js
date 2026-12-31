@@ -6,7 +6,7 @@
  */
 (function () {
   const API = '/api/v1';
-  const ASSET_V = '?v=r8';   // 底图/布局素材版本号，改图后强制刷新缓存
+  const ASSET_V = '?v=r9';   // 底图/布局素材版本号，改图后强制刷新缓存
   const bgEl = document.getElementById('bg');
   const textsEl = document.getElementById('texts');
   const extraEl = document.getElementById('extra');
@@ -53,15 +53,15 @@
   }
   function parseFillColor(c) { return c || '#888888'; }
 
-  /* 台型 / 台名口径：麻将桌(MJ) 与球台共用同一套预约流程，展示名单独处理 */
+  /* 台型 / 台名口径：麻将室(MJ) 与球台共用同一套预约流程，展示名单独处理 */
   function isMj(t) {
     return !!t && (t.ballKind === 'MAHJONG' || t.typeCode === 'MAHJONG' || t.typeLabel === '麻将' || t.tableCode === 'MJ' || t.code === 'MJ');
   }
-  function tableNameOf(code) { return code === 'MJ' ? '麻将桌' : `${code} 号台`; }
+  function tableNameOf(code) { return code === 'MJ' ? '麻将室' : `${code} 号台`; }
   function tableName(t) {
     if (!t) return '';
     const c = t.tableCode || t.code;
-    return (isMj(t) || c === 'MJ') ? '麻将桌' : `${c} 号台`;
+    return (isMj(t) || c === 'MJ') ? '麻将室' : `${c} 号台`;
   }
   function isTplName(name) { return /^map_mj/.test(name || ''); }
 
@@ -119,7 +119,7 @@
     wrapEl.style.width = (390 * s) + 'px';
     wrapEl.style.height = (H * s) + 'px';
   }
-  /** 舞台高度：所有页面统一 844（选台页压缩原平面图、顶部横带放麻将桌，不再加长） */
+  /** 舞台高度：所有页面统一 844（选台页压缩原平面图、顶部横带放麻将室，不再加长） */
   function setStageH(h) {
     const hh = h || 844;
     app.stageH = hh;
@@ -168,7 +168,7 @@
   }
   function addText(r) {
     const el = document.createElement('div');
-    el.className = 't';
+    el.className = r.mahjong ? 't mj-badge' : 't';
     el.textContent = r.t == null ? '' : r.t;
     if (r.t === '19:38') {
       const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -176,7 +176,8 @@
       tick();
       timers.push(setInterval(tick, 10000));
     }
-    el.style.left = r.x + 'px';
+    if (r.right != null) el.style.right = r.right + 'px';
+    else el.style.left = r.x + 'px';
     el.style.top = (r.y - 1) + 'px';
     el.style.fontSize = r.s + 'px';
     el.style.color = parseFillColor(r.color);
@@ -188,8 +189,13 @@
     return el;
   }
   function addHit(h) {
-    const el = document.createElement('div');
+    const el = document.createElement(h.label ? 'button' : 'div');
     el.className = 'hit';
+    if (h.label) {
+      el.type = 'button';
+      el.setAttribute('aria-label', h.label);
+      el.classList.add('room-hit');
+    }
     el.style.left = h.x + 'px'; el.style.top = h.y + 'px'; el.style.width = h.w + 'px'; el.style.height = h.h + 'px';
     if (h.round) el.style.borderRadius = '24px';
     el.addEventListener('click', async (ev) => {
@@ -229,7 +235,7 @@
   function drop(rows, fn) { return rows.filter((r) => !fn(r)); }
 
   /* ------------------------------------------------------------------ 展示口径（对齐 PDF 文案） */
-  function pdfType(t) { return t.typeLabel || '球台'; }
+  function pdfType(t) { return isMj(t) ? '麻将' : t.typeLabel || '球台'; }
   function shortKind(t) {
     const k = t && t.ballKind;
     if (k === 'SNOOKER') return '斯诺克';
@@ -452,7 +458,34 @@
   };
   const STATE_TEXT = { FREE: '可预约', OCCUPIED: '已占用', HELD: '已保留', RESERVED: '已预约', PAUSED: '暂停预约', CLOSED: '暂不可约' };
   const STATE_COLOR = { FREE: '#a8f6c0', OCCUPIED: '#f7e9dd', HELD: '#f3e3a9', RESERVED: '#f3e3a7', PAUSED: '#c7d3c9', CLOSED: '#c7d3c9' };
-  const MJ_TILE = { cx: 218, name: { x: 197.4, y: 278.5, s: 13.5 }, stateY: 293.0, stateS: 11.5, hit: [184, 224, 68, 84] };
+  // The artwork is a 390 × 844 fixed stage. Reuse its mahjong icon in the new interactive slot.
+  const MJ_TILE = { x: 33, y: 236, w: 142, h: 62 };
+  function mapDecorations(el, data) {
+    const layer = document.createElement('div');
+    layer.className = 'map-live';
+    layer.style.setProperty('--plan', 'url("' + bgEl.src + '")');
+    if (!data.myActive) {
+      const deposit = document.createElement('span');
+      deposit.className = 'map-deposit';
+      deposit.textContent = '预约押金 ' + moneyInt(data.store.depositAmount);
+      layer.appendChild(deposit);
+    }
+    const room = data.tables.find(isMj);
+    if (room) {
+      const card = document.createElement('div');
+      card.className = 'map-room';
+      card.dataset.state = room.pendingPayment ? 'RESERVED' : room.state;
+      const { x, y, w, h } = MJ_TILE;
+      Object.assign(card.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: h + 'px' });
+      const title = document.createElement('strong');
+      title.textContent = '麻将室';
+      const status = document.createElement('span');
+      status.textContent = room.pendingPayment ? '待支付' : STATE_TEXT[room.state];
+      card.append(title, status);
+      layer.appendChild(card);
+    }
+    el.appendChild(layer);
+  }
 
   function centeredX(cx, text, s, ls) { const w = String(text).length * s + (String(text).length - 1) * (ls || 0); return Math.round((cx - w / 2) * 10) / 10; }
 
@@ -470,7 +503,12 @@
     let rows = base.filter((r) => r.fix || r.y < 140 || r.y >= 740);
     rows = rows.map((r) => {
       const t = r.t;
-      if (t === '2 张可订') return banner ? null : Object.assign(r, { t: freeCount + ' 张可订' });
+      if (t === '点选绿灯球台查看详情') return Object.assign(r, { t: '点选球台或麻将室查看详情' });
+      if (t === '2 张可订') return banner ? null : Object.assign(r, { t: freeCount + ' 个可订' });
+      if (banner && mine.status === 'WAIT_PAY') {
+        if (/^已为你保留/.test(t)) return Object.assign(r, { t: tableNameOf(myCode) + ' 待支付' });
+        if (t === '查看预约券') return Object.assign(r, { t: '继续支付' });
+      }
       if (/^已为你保留/.test(t)) return Object.assign(r, { t: '已为你保留' + tableNameOf(myCode) });
       if (t === '剩余24:36') return Object.assign(r, { t: '剩余', _cd: { prefix: '剩余 ', seconds: mine ? mine.remainingSeconds : 0, onZero: () => refresh() } });
       if (banner && r.y >= 740 && (t === '03 号台' || t === '06 号台' || t === '麻将桌')) return Object.assign(r, { t: tableNameOf(myCode) });
@@ -482,11 +520,8 @@
       const st = t.state;
       const stText = t.pendingPayment ? '待支付' : STATE_TEXT[st] || st;
       const stColor = STATE_COLOR[st] || STATE_COLOR.CLOSED;
-      if (t.code === 'MJ') {
-        rows.push({ t: '麻将桌', x: MJ_TILE.name.x, y: MJ_TILE.name.y, s: MJ_TILE.name.s, rot: 0, color: '#fff6e2', ls: 0.4 });
-        rows.push({ t: stText, x: centeredX(MJ_TILE.cx, stText, MJ_TILE.stateS, 0.3), y: MJ_TILE.stateY, s: MJ_TILE.stateS, rot: 0, color: stColor, ls: 0.3, bold: st === 'FREE' });
-        const h = MJ_TILE.hit;
-        hits.push({ x: h[0], y: h[1], w: h[2], h: h[3], onTap: () => go('detail', { tableId: t.code }) });
+      if (isMj(t)) {
+        hits.push({ ...MJ_TILE, label: '麻将室 · ' + stText, onTap: () => go('detail', { tableId: t.id }) });
         continue;
       }
       const spec = TILE[t.code]; if (!spec) continue;
@@ -516,7 +551,7 @@
     } else {
       hits.push({ x: 294, y: 744, w: 76, h: 30, onTap: () => go('notice') });
     }
-    await paint(tplName, rows, { hits });
+    await paint(tplName, rows, { hits, extra: (el) => mapDecorations(el, d) });
   };
 
   /* ---------- 球台详情 ---------- */
@@ -524,7 +559,7 @@
 
   SCREENS.detail = async function (p) {
     resetStage();
-    const t = p.table || await fetchTable(p.tableId);
+    const t = await fetchTable(p.tableId);
     if (t.state === 'FREE' && t.action === 'VIEW_ACTIVE') return go('blocked', {}, { replace: true });
     if (t.state === 'HELD' && t.action === 'VIEW_TICKET') {
       const act = await api('GET', '/customer/reservations/active'); syncClock(act);
@@ -541,12 +576,13 @@
     const isCn8 = kind === 'cn8';
     const map = {
       '03 号台': `${t.code} 号台`, '01 号台': `${t.code} 号台`, '10 号台': `${t.code} 号台`, '04 号台': `${t.code} 号台`, '08 号台': `${t.code} 号台`,
-      '麻将桌': '麻将桌', '麻将': pdfType(t),
+      '麻将桌': '麻将室', '球台详情': isMj(t) ? '房间详情' : '球台详情', '麻将': pdfType(t),
+      '预约人微信名': isMj(t) ? '房间预约人' : '预约人微信名',
       '脸谱斯诺克': pdfType(t), '星牌斯诺克': pdfType(t), '银腿斯诺克': pdfType(t), '金腿斯诺克': pdfType(t),
       '中式八球': pdfType(t), '普台· 中式八球': pdfType(t),
       '可预约': STATE_TEXT[t.state] || '可预约', '已占用': STATE_TEXT[t.state] || '已占用', '已预约': STATE_TEXT[t.state] || '已预约', '暂停预约': STATE_TEXT[t.state] || '暂停预约',
       '小林': t.reserverName || '已隐藏', '阿远': t.reserverName || '已隐藏',
-      '¥20': moneyInt(t.depositAmount)
+      '¥20': { t: moneyInt(t.depositAmount), right: 44 }
     };
     rows = rep(rows, map);
     // 点缀 · 颜色修正（PDF 取色失败）
@@ -563,7 +599,7 @@
     } else if (t.state === 'PAUSED') {
       hits.push({ x: 90, y: 616, w: 210, h: 86, onTap: () => go('tip', { kind: 'paused' }) });
     } else if (t.state === 'RESERVED') {
-      hits.push({ x: 120, y: 640, w: 150, h: 110, onTap: () => toast(isMj(t) ? '这张麻将桌已被其他顾客预约' : '这张球台已被其他顾客预约') });
+      hits.push({ x: 120, y: 640, w: 150, h: 110, onTap: () => toast(isMj(t) ? '这张麻将室已被其他顾客预约' : '这张球台已被其他顾客预约') });
     }
     await paint(tplName, rows, { hits });
   };
@@ -571,7 +607,7 @@
   /* ---------- 规则确认弹层 ---------- */
   SCREENS.rule = async function (p) {
     resetStage();
-    const t = p.table || await fetchTable(p.tableId);
+    const t = await fetchTable(p.tableId);
     p.table = t;
     let checked = p.checked === true;
     const paintRule = async () => {
@@ -581,8 +617,9 @@
       const dep = moneyInt(t.depositAmount);
       rows = rep(rows, {
         '03 号台': tableName(t), '06 号台': tableName(t),
+        '超时未到，球台释放，押金不予退还。': isMj(t) ? '超时未到，房间释放，押金不予退还。' : '超时未到，球台释放，押金不予退还。',
         '脸谱斯诺克': pdfType(t), '银腿斯诺克': pdfType(t),
-        '押金¥20': `押金${dep}`,
+        '押金¥20': { t: '押金' + dep, right: 24 },
         '确认并支付¥20': `确认并支付${dep}`
       });
       const hits = [
@@ -612,11 +649,16 @@
   }
   async function createBooking(table) {
     try {
-      const t = await api('POST', '/customer/reservations', { tableId: table.code, name: app.user.nickname }, { idem: true });
+      const t = await api('POST', '/customer/reservations', { tableId: table.id, name: app.user.nickname, expectedDepositAmount: table.depositAmount }, { idem: true });
       syncClock(t);
       app.stack = [];
       await go('pay', { ticket: t }, { replace: true });
     } catch (e) {
+      if (e.code === 'DEPOSIT_CHANGED') {
+        await go('rule', { tableId: table.id, checked: false }, { replace: true });
+        toast(e.message);
+        return;
+      }
       if (e.code === 'USER_HAS_ACTIVE_BOOKING') { await go('blocked'); return; }
       if (e.code === 'PHONE_NOT_AUTHORIZED') { await go('booking', { tableId: table.code, table }); return; }
       if (e.code === 'TABLE_NOT_AVAILABLE' || e.code === 'TABLE_RESERVATION_PAUSED' || e.code === 'BUSINESS_DAY_NOT_OPEN') {
@@ -641,8 +683,8 @@
     const mj = isMj(t);
     rows = rep(rows, {
       '1228-03': ticketNo,
-      '03 号台': mj ? { t: '麻将桌', x: 123 } : tableName(t),
-      '3': mj ? null : ballNo(t.code),
+      '03 号台': mj ? { t: '麻将室', x: 123 } : tableName(t),
+      '3': mj ? { t: '中', mahjong: true } : ballNo(t.code),
       '脸谱斯诺克': pdfType(t),
       '¥20.00': money2(dep),
       '小林': u.nickname || '小林',
@@ -712,7 +754,7 @@
     const mj = isMj(t);
     rows = rep(rows, {
       '¥20.00': money2(dep),
-      '03 号台· 预约押金': mj ? { t: '麻将桌 · 预约押金', x: 113 } : { t: `${t.tableCode} 号台 · 预约押金` }
+      '03 号台· 预约押金': mj ? { t: '麻将室 · 预约押金', x: 113 } : { t: `${t.tableCode} 号台 · 预约押金` }
     });
     const hits = [
       { x: 24, y: 550, w: 342, h: 52, onTap: () => payNow(t) },
@@ -762,13 +804,13 @@
     if (t.status === 'PAY_CONFLICT') return { text: '未成立', cls: 'grey' };
     return null;
   }
-  /** 票根/预约券通用文案替换：兼容球台与麻将桌（麻将桌无球号徽标，台名显示「麻将桌」） */
+  /** 票根/预约券通用文案替换：兼容球台与麻将室（麻将室无球号徽标，台名显示「麻将室」） */
   function ticketTextMap(t) {
     const mj = isMj(t);
     return {
       '1228-03': t.ticketNo,
-      '03 号台': mj ? { t: '麻将桌', x: 127 } : tableName(t),
-      '3': mj ? null : ballNo(t.tableCode),
+      '03 号台': mj ? { t: '麻将室', x: 127 } : tableName(t),
+      '3': mj ? { t: '中', mahjong: true } : ballNo(t.tableCode),
       '脸谱斯诺克': pdfType(t),
       '银腿斯诺克': pdfType(t),
       '¥20.00': money2(t.depositAmount)
@@ -898,7 +940,7 @@
     let rows = await getTpl('cancel_confirm');
     rows = rep(rows, {
       '确认取消03 号台预约？': `确认取消${tableName(t)}预约？`,
-      '球台将立即释放，¥20 押金原路退回。': `${isMj(t) ? '麻将桌' : '球台'}将立即释放，${dep} 押金原路退回。`
+      '球台将立即释放，¥20 押金原路退回。': `${isMj(t) ? '麻将室' : '球台'}将立即释放，${dep} 押金原路退回。`
     });
     const hits = [
       { x: 8, y: 44, w: 46, h: 44, onTap: () => back('home') },
@@ -919,8 +961,8 @@
     resetStage();
     const t = p.ticket || {};
     let rows = await getTpl('cancel_result');
-    const dep = moneyInt(t.depositAmount || 20);
-    rows = rep(rows, { '¥20 押金将原路退回。': `${dep} 押金将原路退回。` });
+    const dep = moneyInt(t.depositAmount);
+    rows = rep(rows, { '球台已释放，手机尾号已失效。': isMj(t) ? '麻将室已释放，手机尾号已失效。' : '球台已释放，手机尾号已失效。', '¥20 押金将原路退回。': `${dep} 押金将原路退回。` });
     const hits = [{ x: 24, y: 672, w: 342, h: 56, onTap: () => goHome() }, HIT_BACK(() => goHome())];
     await paint('cancel_result', rows, { hits });
   };
@@ -937,8 +979,8 @@
       const mj = isMj(a);
       rows = rep(rows, {
         '小林': app.user.nickname || '小林',
-        '03 号台': mj ? { t: '麻将桌', x: 122 } : tableName(a),
-        '3': mj ? null : ballNo(a.tableCode),
+        '03 号台': mj ? { t: '麻将室', x: 122 } : tableName(a),
+        '3': mj ? { t: '中', mahjong: true } : ballNo(a.tableCode),
         '斯诺克': shortKind(a),
         '剩余 24:36': { t: '剩余', _cd: { prefix: '剩余 ', seconds: a.payRemainingSeconds ?? a.remainingSeconds ?? 0, onZero: () => refresh() } },
         '查看预约券': a.status === 'WAIT_PAY' ? '继续支付' : '查看预约券',
@@ -998,7 +1040,7 @@
     const c = document.createElement('div');
     c.className = 'tcard';
     c.style.top = top + 'px'; c.style.left = '23px';
-    let html = cardSvg() + `<div class="tc-code">${esc(isMj(t) ? '麻将桌' : (t.tableCode + ' 号台'))}</div><div class="tc-type">${esc(pdfType(t))}</div>`;
+    let html = cardSvg() + `<div class="tc-code">${esc(isMj(t) ? '麻将室' : (t.tableCode + ' 号台'))}</div><div class="tc-type">${esc(pdfType(t))}</div>`;
     if (t.status === 'ACTIVE') {
       html += `<div class="tc-status-text">待到店</div>`;
     } else {

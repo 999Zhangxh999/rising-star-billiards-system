@@ -13,7 +13,10 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/api/v1/customer")
 public class PortalController {
-    record Create(String tableId, String name) {}
+    record Create(String tableId, String name,
+                  @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                  @io.swagger.v3.oas.annotations.media.Schema(description = "顾客确认的押金金额，价格变化时返回 409", example = "20.00")
+                  String expectedDepositAmount) {}
     record Phone(String code) {}
     record Nickname(String nickname) {}
     record Appeal(String reason, String description) {}
@@ -88,7 +91,7 @@ public class PortalController {
 
     @PostMapping("/reservations")
     Api<?> create(Principal p, @RequestBody Create input) {
-        return store.write(p.getName(), input, () -> portal.create(p.getName(), input.tableId(), input.name()));
+        return store.write(p.getName(), input, () -> portal.create(p.getName(), input.tableId(), input.name(), input.expectedDepositAmount()));
     }
 
     @PostMapping("/reservations/{id}/cancel")

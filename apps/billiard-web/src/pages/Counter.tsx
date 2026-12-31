@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM, tableName } from '@star/api'
 import { Alert, App, Button, Space, Tag } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
@@ -69,8 +70,8 @@ export function Counter() {
     {(board.error || shift.error || queue.error) && <Alert type='error' message='数据加载失败，请检查服务连接' />}
     <div className='grid'>
       {board.data?.items.map(t => <article key={t.id} data-state={t.status}>
-        <div className='row'><strong>{t.code}</strong><Tag>{labels[t.status]}</Tag></div>
-        <p>{t.type} {t.reservationPaused && ' · 暂停预约'}</p>
+        <div className='row'><strong>{tableName(t.code, '')}</strong><Tag>{labels[t.status]}</Tag></div>
+        <p>{t.code === MAHJONG_ROOM ? '常规计时 / 团购' : t.type} {t.reservationPaused && ' · 暂停预约'}</p>
         {t.status === 'FREE' && <Button block disabled={!onDuty} onClick={() => setOperation({ table: t })}>开台</Button>}
         {t.status.startsWith('IN_USE') && <Button block disabled={!onDuty} onClick={() => setOperation({ table: t, closeId: t.refId! })}>关台</Button>}
         {t.status === 'RESERVED' && <small>请在下方核对预约单</small>}
@@ -82,7 +83,7 @@ export function Counter() {
         const table = board.data?.items.find(t => t.id === b.tableId)
         return <div className='row booking' key={b.bookingId}>
           <Space wrap>
-            <b>{b.tableCode} 号台</b>
+            <b>{tableName(b.tableCode)}</b>
             <span>{b.name} · {b.maskedPhone}</span>
             <span>{dayjs(b.paidAt).format('HH:mm')} 预约</span>
             <Tag>{b.status === 'ACTIVE' ? '保留至 ' + dayjs(b.expiresAt).format('HH:mm') : b.status === 'TIMED_OUT' ? '已超时' : '已通融开台'}</Tag>

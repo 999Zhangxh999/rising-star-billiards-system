@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM, tableName } from '@star/api'
 import { useEffect, useRef, useState } from 'react'
 import Taro, { useDidShow, useReady, useRouter } from '@tarojs/taro'
 import { Canvas, ScrollView, Text, View } from '@tarojs/components'
@@ -84,6 +85,7 @@ export default function Tables() {
         status: table.status,
         selected: selectedId === table.id,
         paused: table.reservationPaused,
+        pendingPayment: table.pendingPayment,
         duration: formatDuration(seconds[table.id] ?? 0),
       }
     })
@@ -134,22 +136,22 @@ export default function Tables() {
       </View>
       <View className='adm-map-note'>矢量绘制经理原稿平面布置图，球台状态、选中高亮与用台时长实时联动；点选球台查看明细</View>
       {selected && <View className='adm-map-detail'>
-        <Text className='adm-map-detail-title'>{selected.code} 号台 · {tableMapAppearance(selected.status).label}</Text>
-        <Text className='adm-map-detail-meta'>{selected.type} · 用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>
+        <Text className='adm-map-detail-title'>{tableName(selected.code)} · {tableMapAppearance(selected.status).label}</Text>
+        <Text className='adm-map-detail-meta'>{selected.code === MAHJONG_ROOM ? '' : selected.type + ' · '}用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>
         {selected.reservationPaused && <Text className='adm-map-detail-paused'>线上预约已暂停</Text>}
       </View>}
     </View>
 
-    <View className='adm-tables-list-title'>球台明细</View>
+    <View className='adm-tables-list-title'>球台与麻将室明细</View>
     {items.map(table => (
       <View className={`adm-table-card${selectedId === table.id ? ' adm-table-card--selected' : ''}`} key={table.id}
         hoverClass='adm-table-hover'
         onClick={() => setSelectedId(table.id)}>
         <View className='adm-table-top'>
-          <Text className='adm-table-code'>{table.code} 号台</Text>
+          <Text className='adm-table-code'>{tableName(table.code)}</Text>
           <StatusTag text={tableStatusLabel(table.status)} tone={toneOf(table.status)} />
         </View>
-        <View className='adm-table-type'>{table.type}</View>
+        {table.code !== MAHJONG_ROOM && <View className='adm-table-type'>{table.type}</View>}
         <View className='adm-table-meta'>
           <Text>用台时长 {formatDuration(seconds[table.id] ?? 0)}</Text>
           {table.reservationPaused && <StatusTag text='线上预约暂停' tone='warn' />}

@@ -7,6 +7,11 @@ export type Session = {
   refreshToken: string | null
 }
 export type Page<T> = { items: T[]; total: number; page: number; size: number }
+export const MAHJONG_ROOM = 'MJ'
+export function tableName(code: string, suffix = ' 号台'): string {
+  return code === MAHJONG_ROOM ? '麻将室' : code + suffix
+}
+
 export interface Table {
   id: string
   code: string
@@ -162,7 +167,8 @@ export type ManagedAppeal = AppealRecord &
   Pick<Booking, 'businessDayId' | 'tableCode' | 'name' | 'phoneLast4' | 'depositAmount' | 'refundStatus'> &
   { resolvedBy: string | null }
 export type CustomerAppeal = AppealRecord & { ticketNo: string; statusText: string; reasonText: string }
-export type Ticket = Booking & {
+export type TableTypeInfo = { typeCode: string; typeLabel: string; ballKind: string }
+export type Ticket = Booking & TableTypeInfo & {
   ticketNo: string
   statusText: string
   depositState: string
@@ -189,10 +195,9 @@ export type StorePage = {
   bookingRules: string[]; serverTime: Timestamp
 }
 export type ActiveSummary = Pick<Booking, 'bookingId' | 'tableId' | 'tableCode' | 'status' | 'expiresAt' | 'payDeadline' | 'depositAmount'>
-  & { ticketNo: string; remainingSeconds: number; remainingLabel: string }
+  & TableTypeInfo & { ticketNo: string; remainingSeconds: number; remainingLabel: string }
 export type CustomerHome = StorePage & ProfileResult & { active: ActiveSummary | null; queueCount: number }
-export type MapTable = Pick<Table, 'id' | 'code' | 'enabled' | 'reservationPaused' | 'canReserve' | 'mapX' | 'mapY' | 'pendingPayment'> & {
-  typeCode: string; typeLabel: string; ballKind: string
+export type MapTable = Pick<Table, 'id' | 'code' | 'enabled' | 'reservationPaused' | 'canReserve' | 'mapX' | 'mapY' | 'pendingPayment'> & TableTypeInfo & {
   state: 'FREE' | 'HELD' | 'OCCUPIED' | 'RESERVED' | 'PAUSED' | 'CLOSED'
   stateText: string; action: string; blockReason: string | null; remainingSeconds: number | null
 }

@@ -154,7 +154,12 @@ class CustomerPortalTest {
         assertThat(home.get("active").isNull()).isTrue();
 
         var map = get(first, "/customer/map");
-        assertThat(map.get("tables").size()).isEqualTo(11);
+        assertThat(map.get("tables").size()).isEqualTo(12);
+        var room = table(map, "MJ");
+        assertThat(room.path("typeCode").asText()).isEqualTo("MAHJONG");
+        assertThat(room.path("typeLabel").asText()).isEqualTo("麻将室");
+        assertThat(room.path("ballKind").asText()).isEqualTo("MAHJONG");
+        assertThat(room.path("canReserve").asBoolean()).isTrue();
         assertThat(map.get("accepting").asBoolean()).isTrue();
         assertThat(map.get("canReserve").asBoolean()).isTrue();
         assertThat(map.get("dateLabel").asText()).isEqualTo("12月28日");

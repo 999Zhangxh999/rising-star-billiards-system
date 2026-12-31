@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
@@ -147,7 +148,7 @@ export default function LedgerPage() {
   return <View className='adm-ledger'>
     <View className='adm-ledger-head'>
       <Text className='adm-ledger-title'>
-        {tableId ? `单台账目 · ${tableMap[tableId] ?? ''}号台` : '全部账目'}{channel ? ` · ${selectedChannel?.label ?? ''}` : ''}
+        {tableId ? `单台账目 · ${tableName(tableMap[tableId] ?? '', '号台')}` : '全部账目'}{channel ? ` · ${selectedChannel?.label ?? ''}` : ''}
       </Text>
       <Text className='adm-ledger-count'>共 {total} 笔</Text>
     </View>
@@ -219,7 +220,7 @@ export default function LedgerPage() {
             tone={entry.type === 'DEPOSIT' ? 'warn' : 'success'} />
         </View>
         <View className='adm-ledger-meta'>
-          {tableMap[entry.tableId] ? `${tableMap[entry.tableId]} 号台` : '未关联球台'} · {formatClock(entry.startedAt)} · {formatDuration(entry.seconds)}
+          {tableMap[entry.tableId] ? tableName(tableMap[entry.tableId]) : '未关联球台'} · {formatClock(entry.startedAt)} · {formatDuration(entry.seconds)}
         </View>
         <View className='adm-ledger-money'>
           <Text>{entry.type === 'GROUP' ? `表面 ${formatMoney(entry.faceAmount, false)}` : '非团购单'}</Text>

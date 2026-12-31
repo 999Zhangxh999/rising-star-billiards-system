@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createApi, type Envelope, type Request, type Session } from './index'
+import { createApi, tableName, type Envelope, type Request, type Session } from './index'
 
 const session: Session = { accessToken: 'new', refreshToken: null, user: { id: 'staff01', role: 'STAFF' } }
 const response = (code: string, data: unknown = null): Envelope => ({ code, data, traceId: 'test', message: code })
@@ -19,6 +19,15 @@ function harness(reply: (req: Request) => Envelope) {
 }
 
 describe('shared transport', () => {
+  it('uses the shared booking route and confirmed price for the mahjong room', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    await api.customer.reserve('MJ', '阿明', '35.50')
+    expect(requests[0].body).toEqual({ tableId: 'MJ', name: '阿明', expectedDepositAmount: '35.50' })
+    expect(requests[0].path).toBe('/api/v1/customer/reservations')
+    expect(tableName('MJ')).toBe('麻将室')
+    expect(tableName('01')).toBe('01 号台')
+  })
+
   it('retains the original key when retrying an expired session', async () => {
     const { api, requests } = harness(req => req.path.endsWith('refresh') ? response('OK', session)
       : req.headers.Authorization === 'Bearer old' ? response('AUTH_TOKEN_EXPIRED') : response('OK'))

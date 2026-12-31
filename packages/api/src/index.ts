@@ -56,7 +56,8 @@ export function createApi(transport: Transport) {
       appeal: (bookingId: string, input: AppealInput, key?: string) =>
         call<CustomerAppeal>('/customer/reservations/' + encodeURIComponent(bookingId) + '/appeals', 'POST', input, key),
       tables: () => call<Board>('/customer/tables'),
-      reserve: (tableId: string, name?: string) => post<Ticket>('/customer/reservations', { tableId, name }),
+      reserve: (tableId: string, name?: string, expectedDepositAmount?: string) =>
+        post<Ticket>('/customer/reservations', { tableId, name, expectedDepositAmount }),
       history: (params?: Filters) => call<Page<Ticket>>('/customer/reservations' + query(params)),
       detail: (id: string) => call<Ticket>('/customer/reservations/' + id),
       cancel: (id: string) => post<Ticket>('/customer/reservations/' + id + '/cancel'),

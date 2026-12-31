@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM } from '@star/api'
 import type { Table } from '../types'
 import {
   FLOOR_PLAN_SHAPES,
@@ -45,6 +46,7 @@ export interface FloorPlanTableState {
   status: Table['status']
   selected?: boolean
   paused?: boolean
+  pendingPayment?: boolean
   duration?: string
 }
 
@@ -73,12 +75,18 @@ export function floorPlanTransform(width: number, height: number) {
   }
 }
 
-/** 按 viewBox 坐标命中球台外框，返回球台编号。 */
+// The room is already drawn in the source SVG, outside the eleven numbered table groups.
+const frames: typeof FLOOR_PLAN_TABLE_FRAMES = {
+  ...FLOOR_PLAN_TABLE_FRAMES,
+  [MAHJONG_ROOM]: { x: 124.8, y: 124.8, width: 160, height: 160 },
+}
+
+/** 按 viewBox 坐标命中球台或麻将室外框。 */
 export function hitTestFloorPlan(x: number, y: number, width: number, height: number): string | undefined {
   const { scale, offsetX, offsetY } = floorPlanTransform(width, height)
   const vx = (x - offsetX) / scale
   const vy = (y - offsetY) / scale
-  for (const [code, frame] of Object.entries(FLOOR_PLAN_TABLE_FRAMES)) {
+  for (const [code, frame] of Object.entries(frames)) {
     if (vx >= frame.x && vx <= frame.x + frame.width && vy >= frame.y && vy <= frame.y + frame.height) return code
   }
   return undefined
@@ -269,7 +277,7 @@ function drawShape(
 }
 
 function drawTableOverlay(ctx: Canvas2DContext, code: string, state: FloorPlanTableState, opacity: number) {
-  const frame = FLOOR_PLAN_TABLE_FRAMES[code]
+  const frame = frames[code]
   if (!frame) return
   const appearance = tableMapAppearance(state.status)
   const color = STATUS_COLOR[state.status]
@@ -291,11 +299,20 @@ function drawTableOverlay(ctx: Canvas2DContext, code: string, state: FloorPlanTa
   ctx.stroke()
 
   // 状态胶囊：贴在球台右上角内侧，与台号错开
-  const label = appearance.shortLabel
+  const room = code === MAHJONG_ROOM
+  const label = room && state.pendingPayment ? '待支付'
+    : room && state.status === 'FREE' && state.paused ? '暂停预约' : appearance.shortLabel
+  if (room) {
+    ctx.font = 'bold 24px sans-serif'
+    ctx.fillStyle = '#173e32'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('麻将室', x + width / 2, y + 24)
+  }
   const badgeW = Math.max(48, label.length * 16 + 16)
   const badgeH = 28
-  const badgeX = x + width - badgeW - 6
-  const badgeY = y + 6
+  const badgeX = room ? x + (width - badgeW) / 2 : x + width - badgeW - 6
+  const badgeY = y + (room ? 41 : 6)
   roundRect(ctx, badgeX, badgeY, badgeW, badgeH, 6)
   ctx.fillStyle = color
   ctx.fill()
@@ -327,7 +344,11 @@ export function drawFloorPlan(ctx: Canvas2DContext, options: FloorPlanRenderOpti
   ctx.scale(scale, scale)
 
   // 第一遍：按原稿顺序绘制全部矢量底图元素
-  for (const shape of FLOOR_PLAN_SHAPES) drawShape(ctx, shape, 1, states)
+  for (const shape of FLOOR_PLAN_SHAPES) {
+    if (states[MAHJONG_ROOM] && (shape.text === '麻将' || shape.text === '（示意范围）')) continue
+    drawShape(ctx, shape, 1, states)
+  }
+  if (states[MAHJONG_ROOM]) drawTableOverlay(ctx, MAHJONG_ROOM, states[MAHJONG_ROOM], 1)
   // 第二遍：实时台态边框、角标与选中高亮置于台呢和台号之上，避免被覆盖
   for (const shape of FLOOR_PLAN_SHAPES) {
     if (shape.role === 'frame' && shape.tableId && states[shape.tableId]) {

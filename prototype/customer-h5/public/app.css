@@ -140,3 +140,42 @@ body {
 #devbar button.on { background: #2e7d5b; color: #fff; }
 #devbar .dv { opacity: .75; margin-right: 2px; }
 #devbar .sep { width: 1px; height: 16px; background: rgba(255, 255, 255, .25); display: inline-block; }
+
+/* Shared fixed-size map layers. The stage scales the room and its button together. */
+.map-live { position: absolute; inset: 0; }
+.map-live::before {
+  content: ''; position: absolute; left: 188px; top: 229px; width: 60px; height: 61px;
+  background: var(--plan) -68px -229px / 390px 844px no-repeat;
+}
+.map-deposit {
+  position: absolute; top: 98px; right: 15px; min-width: 163px; padding: 7px 12px;
+  text-align: right; background: #092419; color: #f6f4e7; font-size: 14px; line-height: 20px;
+}
+.map-room {
+  position: absolute; display: flex; flex-direction: column; justify-content: center;
+  gap: 4px; padding-left: 69px; border: 1px solid #936c42; border-radius: 10px;
+  background: linear-gradient(125deg, #403020, #221b15); box-shadow: 0 4px 8px #120b08a6;
+  color: #fff3d7; font-size: 14px; line-height: 18px;
+}
+.map-room::before {
+  content: ''; position: absolute; width: 54px; height: 47px; left: 7px; top: 7px;
+  background: var(--plan) -191px -230px / 390px 844px no-repeat; border-radius: 7px;
+}
+.map-room span { font-size: 12px; color: #cac6c0; }
+.map-room span::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+  margin: 0 5px 2px 0; background: currentColor; box-shadow: 0 0 5px currentColor;
+}
+.map-room[data-state="FREE"] span { color: #93f6af; }
+.map-room[data-state="OCCUPIED"] span { color: #ff9984; }
+.map-room:is([data-state="RESERVED"], [data-state="HELD"]) span { color: #ffda79; }
+.room-hit { background: transparent; padding: 0; border: 0; border-radius: 10px; }
+.room-hit:focus-visible { outline: 2px solid #ffe1a2; }
+
+/* Reuse the ticket template's number anchor for a white mahjong tile. */
+.t.mj-badge {
+  display: grid; place-items: center; width: 2.28em; height: 2.32em;
+  transform: translate(-38%, -28%); border-radius: 8px; border: 1px solid #d2bb8c;
+  background: linear-gradient(130deg, #fffef5, #f7edcf); color: #b92b20 !important;
+  font-weight: 800; box-shadow: inset 0 -4px #dfcda9, 0 3px 6px #6d49233a;
+}

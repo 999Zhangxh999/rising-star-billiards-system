@@ -35,6 +35,7 @@ final class PortalPolicy {
     static TableType tableType(String raw) {
         String v = raw == null ? "" : raw.trim();
         return switch (v) {
+            case "MAHJONG", "麻将室" -> new TableType("MAHJONG", "麻将室", "MAHJONG");
             case "XINGPAI_SNOKER", "星牌斯诺克" -> new TableType("XINGPAI_SNOKER", "星牌斯诺克", "SNOOKER");
             case "LIANPU_SNOKER", "脸谱斯诺克" -> new TableType("LIANPU_SNOKER", "脸谱斯诺克", "SNOOKER");
             case "JINTUI", "金腿", "金腿中式八球" -> new TableType("JINTUI", "金腿中式八球", "CHINESE_EIGHT");

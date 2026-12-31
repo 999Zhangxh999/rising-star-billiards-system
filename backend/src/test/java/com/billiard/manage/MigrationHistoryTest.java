@@ -33,6 +33,9 @@ class MigrationHistoryTest {
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(db.queryForObject("SELECT deposit_amount FROM store_config", Double.class)).isEqualTo(37.5);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM billiard_table WHERE type='普台'", Integer.class)).isEqualTo(3);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM billiard_table", Integer.class)).isEqualTo(12);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM billiard_table WHERE code='MJ' AND type='麻将室' "
+                + "AND map_x < 20 AND map_y < 20", Integer.class)).isOne();
         for (String table : new String[]{"booking_appeal", "table_transfer"}) {
             assertThat(db.queryForObject("SELECT COUNT(*) FROM " + table, Integer.class)).isZero();
         }

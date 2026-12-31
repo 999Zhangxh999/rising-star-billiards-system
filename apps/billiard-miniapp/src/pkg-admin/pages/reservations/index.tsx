@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
@@ -129,7 +130,7 @@ export default function ReservationsPage() {
     {items.map(row => (
       <View className='adm-card adm-res-row' key={row.bookingId}>
         <View className='adm-res-row-top'>
-          <Text className='adm-res-table'>{row.tableCode} 号台</Text>
+          <Text className='adm-res-table'>{tableName(row.tableCode)}</Text>
           <StatusTag text={bookingStatusLabel(row.status)} tone={bookingStatusTone(row.status)} />
         </View>
         <View className='adm-res-person'>

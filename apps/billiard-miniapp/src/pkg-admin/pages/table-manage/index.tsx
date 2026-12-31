@@ -1,3 +1,4 @@
+import { MAHJONG_ROOM, tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Button, Input, Text, View } from '@tarojs/components'
@@ -176,7 +177,7 @@ export default function TableManage() {
       {items.map(t => (
         <View className='adm-item' key={t.id}>
           <View className='adm-item-top'>
-            <Text className='adm-item-code'>{t.code} 号台 · {t.type}</Text>
+            <Text className='adm-item-code'>{t.code === MAHJONG_ROOM ? '麻将室' : tableName(t.code) + ' · ' + t.type}</Text>
             <StatusTag text={tableStatusLabel(t.status)} tone={toneOf(t.status)} />
           </View>
           <View className='adm-item-meta'>坐标 {t.mapX.toFixed(1)}% / {t.mapY.toFixed(1)}%</View>
@@ -205,8 +206,8 @@ export default function TableManage() {
               <Button size='mini' className='adm-form-cancel' disabled={busy} onClick={() => setEditingId(null)}>取消</Button>
             </View>
           </View> : <View className='adm-item-actions'>
-            <View className='adm-mini-btn' hoverClass='adm-manage-hover'
-              onClick={() => startEdit(t)}><Text>编辑资料</Text></View>
+            {t.code !== MAHJONG_ROOM && <View className='adm-mini-btn' hoverClass='adm-manage-hover'
+              onClick={() => startEdit(t)}><Text>编辑资料</Text></View>}
             <View className={`adm-mini-btn ${t.reservationPaused ? 'adm-mini-warn' : 'adm-mini-pause'} ${busy ? 'adm-mini-busy' : ''}`}
               hoverClass='adm-manage-hover'
               onClick={() => { if (!busy) void toggleReservationPaused(t) }}>

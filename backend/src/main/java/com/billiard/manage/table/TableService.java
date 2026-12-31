@@ -76,6 +76,13 @@ public class TableService {
         validate(!row.code.isEmpty() && row.code.length() <= 16 && !row.type.isEmpty() && row.type.length() <= 32
                 && row.mapX >= 0 && row.mapX <= 100 && row.mapY >= 0 && row.mapY <= 100,
                 "TABLE_INVALID", "请检查球台编号、类型和百分比坐标");
+        // MJ is a fixed map slot shared by the customer and owner views.
+        if ("MJ".equals(old.code)) {
+            validate(old.code.equals(row.code) && old.type.equals(row.type), "ROOM_IDENTITY_FIXED", "麻将室编号和类型不可修改");
+        } else {
+            validate(!"MJ".equalsIgnoreCase(row.code) && !"MAHJONG".equalsIgnoreCase(row.type)
+                    && !List.of("麻将室", "麻将桌", "麻将").contains(row.type), "ROOM_ALREADY_EXISTS", "请管理已有的麻将室");
+        }
         check(row.enabled || row.kind == null, "TABLE_NOT_AVAILABLE", "占用中不能停用");
         if (id == null) mapper.insert(row);
         else mapper.edit(row);

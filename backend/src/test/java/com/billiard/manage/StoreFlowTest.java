@@ -236,6 +236,69 @@ class StoreFlowTest {
     }
 
     @Test
+    void mahjongSharesBookingRulesAndSnapshotsOnlyTheConfirmedDeposit() throws Exception {
+        String room = "/customer/tables/MJ";
+        String config = "/admin/config/deposit";
+        assertThat(get(first, room).path("state").asText()).isEqualTo("CLOSED");
+        post(staff, CLOCK_IN, Map.of());
+        call(staff, "PUT", config, Map.of("amount", "30"), 403);
+        call(boss, "PUT", config, Map.of("amount", "0"), 422);
+        call(boss, "PUT", config, Map.of("amount", "35.50"), 200);
+        assertThat(get(first, "/customer/map").at("/store/depositAmount").asText()).isEqualTo("35.50");
+        assertThat(get(first, "/customer/tables/01").path("depositAmount").asText()).isEqualTo("35.50");
+        assertThat(call(first, "POST", RESERVE, Map.of("tableId", "MJ", "expectedDepositAmount", "20.00"), 409)
+                .asText()).isEqualTo("DEPOSIT_CHANGED");
+        assertThat(get(first, room).path("canReserve").asBoolean()).isTrue();
+        var pending = post(first, RESERVE, Map.of("tableId", "MJ", "expectedDepositAmount", "35.50"));
+        assertThat(pending.path("typeCode").asText()).isEqualTo("MAHJONG");
+        assertThat(get(second, room).path("pendingPayment").asBoolean()).isTrue();
+        call(second, "POST", RESERVE, Map.of("tableId", "MJ"), 409);
+        call(first, "POST", RESERVE, Map.of("tableId", "1"), 409);
+        call(staff, "POST", ORDER + "regular", Map.of("tableId", "MJ"), 409);
+        call(boss, "PUT", config, Map.of("amount", "28"), 200);
+        var active = pay(first, pending);
+        assertThat(active.path("depositAmount").asText()).isEqualTo("35.50");
+        assertThat(active.path("status").asText()).isEqualTo("ACTIVE");
+        var id = active.get("bookingId").asText();
+        var order = post(staff, QUEUE + id + "/open-session", Map.of("tableId", "MJ", "type", "REGULAR"));
+        assertThat(order.path("refundStatus").asText()).isEqualTo("SUCCESS");
+        assertThat(db.queryForObject("SELECT amount FROM refund_order WHERE booking_id=?", String.class, id))
+                .isEqualTo("35.50");
+        assertThat(get(second, room).path("state").asText()).isEqualTo("OCCUPIED");
+        post(staff, ORDER + order.path("consumptionOrderId").asText() + "/close", Map.of("actualAmount", "80"));
+        assertThat(get(boss, "/admin/overview").path("totalActual").asText()).isEqualTo("80.00");
+        assertThat(reserve(second, "MJ").get("depositAmount").asText()).isEqualTo("28.00");
+        clock.advance(5);
+        assertThat(get(second, room).path("state").asText()).isEqualTo("FREE");
+    }
+
+    @Test
+    void mahjongGroupSessionUsesTheSameCountdownLedgerAndAvailabilitySwitches() throws Exception {
+        post(staff, CLOCK_IN, Map.of());
+        String path = "/admin/tables/MJ";
+        call(boss, "PATCH", path, Map.of("code", "12"), 422);
+        var booking = pay(first, reserve(first, "MJ"));
+        var opened = post(staff, QUEUE + booking.path("bookingId").asText() + "/open-session",
+                Map.of("tableId", "MJ", "type", "GROUP", "packageId", "dy2", "faceAmount", "55.00"));
+        String id = opened.get("consumptionOrderId").asText();
+        assertThat(get(second, "/customer/tables/MJ").path("occupiedUntilLabel").asText()).isEqualTo("12:00");
+        call(boss, "PATCH", path, Map.of("enabled", false), 409);
+        clock.advance(120);
+        tick();
+        assertThat(get(second, "/customer/tables/MJ").path("state").asText()).isEqualTo("FREE");
+        call(boss, "PATCH", "/admin/consumptions/" + id + "/group-actual-amount", Map.of("actualAmount", "39"), 200);
+        var report = get(boss, "/admin/reports/tables").get(0);
+        assertThat(report.path("seconds").asInt()).isEqualTo(7200);
+        assertThat(report.path("groupActual").asText()).isEqualTo("39.00");
+        call(boss, "PATCH", path, Map.of("reservationPaused", true), 200);
+        call(first, "POST", RESERVE, Map.of("tableId", "MJ"), 409);
+        var walkIn = post(staff, ORDER + "group", Map.of("tableId", "MJ", "packageId", "mt3"));
+        assertThat(walkIn.path("plannedMinutes").asInt()).isEqualTo(180);
+        post(staff, ORDER + walkIn.get("id").asText() + "/close", Map.of());
+        assertThat(get(first, "/customer/tables/MJ").path("state").asText()).isEqualTo("PAUSED");
+    }
+
+    @Test
     void customerPortalCounterAndOwnerShareOneLedger() throws Exception {
         var day = post(staff, CLOCK_IN, Map.of()).get("id").asText();
         var table = get(first, "/customer/tables/03");

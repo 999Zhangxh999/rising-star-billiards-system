@@ -46,7 +46,7 @@ export default function Deposit() {
     <View className='adm-card'>
       <View className='adm-deposit-label'>当前新预约押金</View>
       <View className='adm-deposit-current'>{formatMoney(current)}</View>
-      <View className='adm-deposit-tip'>默认值 20 元，修改后仅影响新预约；已有预约、退款与历史账目保持不变。</View>
+      <View className='adm-deposit-tip'>球台与麻将室共用此押金，默认 20 元。修改仅影响新预约，已有订单按原金额退款。</View>
     </View>
     <View className='adm-card'>
       <View className='adm-deposit-label'>调整为（元）</View>

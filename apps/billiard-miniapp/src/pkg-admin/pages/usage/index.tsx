@@ -1,3 +1,4 @@
+import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
@@ -84,7 +85,7 @@ export default function Usage() {
               opacity,
               background: seconds > 0 ? '#12634e' : '#9db4aa',
             }}>
-            <Text>{table.code}</Text>
+            <Text>{tableName(table.code, '')}</Text>
           </View>
         })}
       </View>
@@ -97,7 +98,7 @@ export default function Usage() {
       {rows.map(({ table, seconds, orderCount }, idx) => (
         <View className='adm-usage-row' key={table.id}>
           <Text className='adm-usage-rank'>{idx + 1}</Text>
-          <Text className='adm-usage-code'>{table.code} 号台</Text>
+          <Text className='adm-usage-code'>{tableName(table.code)}</Text>
           <Text className='adm-usage-meta'>{orderCount} 笔</Text>
           <Text className='adm-usage-duration'>{formatDuration(seconds)}</Text>
         </View>

@@ -65,7 +65,7 @@ class SwaggerDocs {
             entry("refresh", "刷新令牌 / Refresh session"),
             entry("logout", "退出登录 / Sign out"),
             entry("ticket", "获取吧台连接票据 / WebSocket ticket"),
-            entry("config", "设置预约押金 / Set booking deposit"),
+            entry("config", "设置球台及麻将室共用押金 / Set shared booking deposit"),
             entry("staff", "查询球台状态 / List tables"),
             entry("customer", "查看可预约球台 / Customer table availability"),
             entry("add", "新增球台 / Create table"),
@@ -128,7 +128,7 @@ class SwaggerDocs {
                         可先用 GET /auth/me 核对身份。写操作会修改当前数据库。\n
                         Log in, authorize with the access token, then verify your role. Writes affect the current database.
                         """));
-            api.setTags(List.of(tag("auth", "登录与身份认证"), tag("table", "球台与押金配置"),
+            api.setTags(List.of(tag("auth", "登录与身份认证"), tag("table", "球台、麻将室与押金配置"),
                     tag("booking", "预约与到店"), tag("management", "管理端预约与申诉"),
                     tag("portal", "顾客预约与票根"), tag("portal-dev", "内存沙盒演示"), tag("mock-payment", "模拟支付"),
                     tag("day", "营业日与打卡"), tag("order", "开台与消费"),
