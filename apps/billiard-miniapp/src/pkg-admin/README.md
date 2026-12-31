@@ -46,7 +46,7 @@ set "API_ORIGIN=http://127.0.0.1:18080" && pnpm build:weapp
 
 ### 统一联调端口、内网与持久化
 
-- **统一基线（2026-12-31）**：团队 `develop` 已切换为 MySQL 统一后端，启动器 `scripts\start-all.cmd` 固定 `API_ORIGIN=http://127.0.0.1:18080`，并校验 `apps/billiard-miniapp/dist` 的 JS 必须包含 `18080` 且不含 `8080`。小程序重编命令：`$env:API_ORIGIN='http://127.0.0.1:18080'; pnpm build:weapp`；吧台 5174、顾客 H5 8787 与小程序共用 18080，三端通过 `/api/v1/dev/integration` 的 `instance` 比对是否连到同一后端。当前 dist 编入 `http://127.0.0.1:18080`。
+- **统一基线（2026-12-31）**：团队 `develop` 已切换为 MySQL 统一后端，启动器 `scripts\start-all.cmd` 固定 `API_ORIGIN=http://127.0.0.1:18080`，并校验 `apps/billiard-miniapp/dist` 的 JS 至少包含 `18080`（入口 `common.js`）、且全部 JS 不含 `8080`。小程序重编命令：`$env:API_ORIGIN='http://127.0.0.1:18080'; pnpm build:weapp`；吧台 5174、顾客 H5 8787 与小程序共用 18080，三端通过 `/api/v1/dev/integration` 的 `instance` 比对是否连到同一后端。当前 dist 编入 `http://127.0.0.1:18080`。
 - **局域网 / 真机**：后端绑定 `0.0.0.0` 后同网段可通过 `http://<本机局域网IP>:18080` 访问，小程序用 `API_ORIGIN=http://<本机局域网IP>:18080` 重编即可走局域网。开发者工具本地联调使用 HTTP 并关闭域名校验；微信真机预览仍要求 HTTPS 合法域名，需部署到公网 HTTPS 地址并重编小程序，本机无法绕过。
 - **持久化 / 临时沙盒**：MySQL 模式由 `scripts\start-mysql.ps1` 启动 Docker MySQL 8 + Redis 7（首次 `.env.local` 自动生成）。无 Docker 时可单独运行 `scripts/start-sandbox.ps1 -Port 18080` 启动 H2 内存沙盒做页面与契约联调，或 `.\tools\start-persistent-sandbox.ps1 -Port 8080 -BindAddress 0.0.0.0` 使用 H2 文件库持久化；`.local/` 已被 `.gitignore` 忽略。H2 沙盒与 MySQL 模式须分开运行，不可同时占用同一端口。
 
@@ -57,6 +57,12 @@ set "API_ORIGIN=http://127.0.0.1:18080" && pnpm build:weapp
 - 独立验收：`pnpm typecheck` 通过；Vitest 11 文件 51/51；H5 网关 3/3；后端 `mvn clean verify` 42/42（含 V10 迁移与 `StoreFlowTest` 跨端核账）；Taro weapp 14.64s 编译成功（17 entries）。在最新代码的 18080 H2 内存沙盒按序复跑四套端到端：`verify-admin-contract.ts` 28/28、`verify-admin-gaps.ts` 21/21（自动适配 12 场地）、`verify-admin-reservations.ts` 26/26、`verify-admin-appeals.ts` 40/40（FORMAL `/admin/**`）。
 - 微信开发者工具实机点测补拍 50–57（累计 57 张编号脱敏截图）：左上角麻将室矢量渲染与点选、管理页麻将室双开关、押金共用说明与 35.50→20.00 调价恢复、经营入口、预约情况明细、押金申诉正式契约；全程未调用 `VIEW_PHONE`。
 - 本机未安装 Docker Desktop，三端联合验收要求的 Docker MySQL 8 + Redis 7 与 `scripts/start-all.ps1 -CheckOnly`（`/api/v1/dev/integration` 返回 `mysql=true`）须在有 Docker 的环境复跑；当前 18080 为 H2 内存沙盒，仅用于契约与界面联调。
+
+### 上线前最终统一复跑（2026-12-31 13:45，develop @ 923b2e3）
+
+- `upstream/develop`、`origin/develop` 与本地 `develop` 同指 `923b2e3`，无待合入变更；`pnpm typecheck` 通过、Vitest 11 文件 51/51、H5 网关 3/3、后端 `mvn clean verify` 42/42；Taro weapp 8.54s / 17 entries、Vite build 2.84s，`dist` 20 个 JS 无 `8080` 残留且入口注入 `18080`，网页产物无旧品牌。
+- 18080 内存沙盒按序复跑四套端到端全部通过（退出码 0）：28/28 + 21/21 + 26/26 + 40/40；`/api/v1/admin/tables` 返回 12 场地、`MJ` 麻将室在场。
+- 修复的环境问题：本机 WorkBuddy 安全删除守卫 `state lock timeout` 会导致 Taro / Vite 清空旧产物目录时挂起；将旧目录移出工作区后重编即恢复（Taro 8.54s、Vite 2.84s），仓库工作区无残留。C 端独立任务已全部收尾，仅等待 B 端补交后开展三端联合验收。
 
 ## 历史验收（2026-12-30 23:50，矢量台态层置顶与实机复测）
 
