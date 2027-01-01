@@ -1,0 +1,52 @@
+import {Button, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Popconfirm, Alert} from 'antd'
+import {useState} from 'react'
+import {useQuery} from '@tanstack/react-query'
+import {tableName, type Table as Ball, type Offer, type OfferInput, type Order} from '@star/api'
+import {api} from '../api/client'
+import {money} from '../counter'
+import type {Run} from './ShiftControls'
+export type Access = {run:Run; writable:boolean}
+const staff=api.staff
+export function Move({order,tables,run,writable,finish,expired}:Access & {order:Order;tables:Ball[];finish:()=>void;expired:boolean}){
+ const [id,set]=useState<string>()
+ const target=tables.find(t=>t.id===id)
+ const ready=(t:Ball)=>t.enabled && !t.pendingPayment && t.status==='FREE' && t.id!==order.tableId
+ const enabled=writable && !expired
+ return <Space direction="vertical">
+   <div>单号 {order.id} {order.packageName} {order.sourceGroupId && ' · 接续自 '+order.sourceGroupId}</div>
+   <Space><Select style={{width:155}} placeholder="选择换入球台" value={id} onChange={set}
+     options={tables.filter(ready).map(t=>({label:tableName(t.code),value:t.id}))}/>
+   <Popconfirm title={'保留原单并换到'+(target?tableName(target.code):'目标台')+'？'}
+     onConfirm={async()=>{if(enabled && target && ready(target) && await run(()=>staff.transfer(order.id,order.tableId,target.id)))finish()}}>
+     <Button disabled={!enabled||!target||!ready(target)}>换台</Button></Popconfirm></Space>
+   {order.type==='GROUP' && <Popconfirm title="提前关台会取消接续，确认变更？"
+     onConfirm={async()=>{if(enabled) await run(()=>staff.setContinuation(order.id,!order.continueAsRegular))}}>
+     <Button disabled={!enabled}>{order.continueAsRegular?'取消到期转常规':'到期转常规'}</Button></Popconfirm>}
+ </Space>
+}
+export function Packages({writable,run}:Access){
+ const q=useQuery({queryKey:['counter','packages'],queryFn:staff.allPackages,refetchInterval:8000})
+ const [edit,set]=useState<Offer|null>()
+ const [form]=Form.useForm<OfferInput>()
+ const open=(o:Offer|null)=>{set(o);form.resetFields();form.setFieldsValue(o?{...o,channel:o.channel as OfferInput['channel']}:{enabled:true,channel:'OTHER'})}
+ return <section className="panel ledger">
+ <Button type="primary" disabled={!writable} onClick={()=>open(null)}>新增团购套餐</Button>
+ <p>仅影响新单，已有消费保留开台快照。请在外部平台核销。</p>
+ {q.error && <Alert type="error" message={q.error.message}/>}
+ <Table rowKey="id" dataSource={q.data} loading={q.isPending} columns={[
+ {title:'名称',dataIndex:'name'},{title:'渠道',dataIndex:'channel'},{title:'时长（分钟）',dataIndex:'minutes'},
+ {title:'表面金额（元）',dataIndex:'faceAmount'},{title:'状态',render:(_,o)=>o.enabled?'启用':'停用'},
+ {title:'操作',render:(_,o)=><Button disabled={!writable||q.isError} onClick={()=>open(o)}>编辑及启停</Button>}]}/>
+ <Modal forceRender title="团购套餐" open={edit!==undefined} onCancel={()=>set(undefined)} okButtonProps={{disabled:!writable}} onOk={()=>form.submit()}>
+ <Form form={form} layout="vertical" onFinish={async v=>{
+ const input={...v,name:v.name.trim(),faceAmount:money(v.faceAmount)!}
+ const changes=Object.fromEntries(Object.entries(input).filter(([k,x])=>x!==edit?.[k as keyof Offer]))
+ if(writable && await run(()=>edit?staff.editPackage(edit.id,changes):staff.createPackage(input)))set(undefined)
+ }}>
+ <Form.Item label="套餐名称" name="name" rules={[{required:true,whitespace:true,max:64}]}><Input/></Form.Item>
+ <Form.Item label="渠道" name="channel" rules={[{required:true}]}><Select options={['MEITUAN','DOUYIN','OTHER'].map(value=>({value}))}/></Form.Item>
+ <Form.Item label="时长（分钟）" name="minutes" rules={[{type:'integer',min:1,required:true}]}><InputNumber/></Form.Item>
+ <Form.Item label="表面金额（元）" name="faceAmount" rules={[{validator:(_,v)=>money(v??'')?Promise.resolve():Promise.reject('请填写有效金额')}]}><Input/></Form.Item>
+ <Form.Item label="启用" name="enabled" valuePropName="checked"><Switch/></Form.Item>
+ </Form></Modal></section>
+}
