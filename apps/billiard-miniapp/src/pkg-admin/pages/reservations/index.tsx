@@ -1,3 +1,4 @@
+import { dailyNumber } from '@star/api'
 import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
@@ -157,7 +158,7 @@ export default function ReservationsPage() {
             <Text className='adm-res-appeal-link'>查看申诉 &gt;</Text>
           </View>
         )}
-        <View className='adm-res-id'>预约号 {row.bookingId.slice(0, 8)}</View>
+        <View className='adm-res-id'>预约单 {dailyNumber(row.dailyNo)}</View>
       </View>
     ))}
 

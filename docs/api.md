@@ -1,5 +1,7 @@
 # 三端接口速查
 
+新版接口和三端操作见 [V11 吧台与三端联合验收](counter-v11.md)。
+
 [整合版接口及联合验收](integration-v9.md) · 先看五分钟锁台、申诉处理、营业日参数和数据库升级差异。
 
 老板端请参阅 [S14、S21 与经营报表联调说明](admin-contract.md)，含共享客户端、幂等键、错误码及接入示例。
@@ -77,3 +79,10 @@
 | 考勤 | `GET /staff/attendance/me`，`GET /admin/attendance?businessDayId=...` |
 
 所有模拟登录、模拟支付和假数据仅用于内测。顾客身份字段 `code` 目前为四位测试数字，不是微信授权码。
+
+## V12 营业日查询与编号
+
+- 员工使用 `GET /api/v1/staff/business-days` 获取按开班时间倒序排列的营业日，含 id、businessDate、status。共享客户端为 `api.staff.days()`。
+- 消费单用 `GET /api/v1/staff/consumptions?businessDayId=...&page=1&size=20`，押金记录用 `GET /api/v1/staff/reservations?businessDayId=...&page=1&size=20`。传营业日 ID，不能直接传日历日期。省略时查当前营业日。
+- 预约和消费的 dailyNo 为整数。使用共享函数 dailyNumber 格式化为至少三位。预约、消费、账目、更正与管理端申诉页面按原单种类显示编号。旧版 ticketNo 字段保留兼容。所有写入继续使用原 UUID 和幂等键。
+- 预约列表的日期、月份按预约创建时间查询。账目按营业日归档，跨午夜继续归原营业日。

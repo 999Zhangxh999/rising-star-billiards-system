@@ -11,10 +11,10 @@ import static com.billiard.manage.common.BusinessError.*;
 
 @Service
 public class OrderService {
-    public record Transfer(String orderId, String fromTableId, String toTableId, LocalDateTime movedAt, String actor) {}
+    public record Transfer(String orderId, String fromTableId, String toTableId, LocalDateTime movedAt, String actor, BigDecimal fromRate) {}
     public record Move(String fromTableId, String toTableId) {}
     public record Open(String tableId, String type, String packageId, String faceAmount, Boolean oldSystemOpened) {}
-    public record Change(String field, String amount, String reason) {}
+    public record Change(String field, String amount, String reason, String expectedAmount) {}
     private final OrderMapper mapper;
     private final PackageService packages;
     private final TableService tables;
@@ -48,10 +48,12 @@ public class OrderService {
         Consumption order;
         if ("GROUP".equals(input.type)) {
             var offer = packages.available(input.packageId);
+            var table = tables.get(input.tableId);
+            requireApplicable(offer.applicableType(), table.type());
             var face = input.faceAmount == null ? offer.faceAmount() : Money.parse(input.faceAmount);
             order = new Consumption(id, day.id(), input.tableId, booking, input.type, offer.channel(),
                     offer.id(), offer.name(), offer.minutes(), face, null,
-                    now, now.plusMinutes(offer.minutes()), null, actor, false, null);
+                    now, now.plusMinutes(offer.minutes()), null, actor, false, null, offer.applicableType(), table.hourlyRate(), null, null, store.nextOrderNo(day.id()));
         } else {
             validate("REGULAR".equals(input.type) && input.packageId == null && input.faceAmount == null
                     && input.oldSystemOpened == null, "TYPE_INVALID", "常规开台只需选择球台");
@@ -63,7 +65,7 @@ public class OrderService {
     private Consumption regular(String id, String day, String table, String booking, LocalDateTime time,
                                 String actor, String sourceGroupId) {
         return new Consumption(id, day, table, booking, "REGULAR", "REGULAR", null, null,
-                null, null, null, time, null, null, actor, false, sourceGroupId);
+                null, null, null, time, null, null, actor, false, sourceGroupId, null, tables.get(table).hourlyRate(), null, null, store.nextOrderNo(day));
     }
 
     private Consumption start(Consumption order) {
@@ -85,14 +87,34 @@ public class OrderService {
                 && !move.fromTableId.equals(move.toTableId), "TRANSFER_INVALID", "请选择不同的目标球台");
         check(order.tableId().equals(move.fromTableId), "VERSION_CONFLICT", "原球台已变化，请刷新");
         var target = tables.get(move.toTableId);
+        validate(!"MJ".equals(tables.get(order.tableId()).code()) && !"MJ".equals(target.code()),
+                "TRANSFER_INVALID", "只能在球台之间换台");
+        requireApplicable(order.applicableType(), target.type());
         check(target.free(), "TABLE_NOT_AVAILABLE", "目标球台已停用或被占用");
         var now = store.now();
         requireLive(order, now);
         tables.release(order.tableId(), id);
         tables.take(target.id(), "SESSION_" + order.type(), id);
-        check(mapper.transfer(id, target.id()) == 1, "ORDER_CLOSED", "消费单已关闭");
-        mapper.logTransfer(id, order.tableId(), target.id(), now, actor);
+        check(mapper.transfer(id, target.id(), target.hourlyRate()) == 1, "ORDER_CLOSED", "消费单已关闭");
+        mapper.logTransfer(id, order.tableId(), target.id(), now, actor, order.hourlyRate());
         store.audit(actor, "TRANSFER_TABLE", id, order.tableId(), target.id(), null);
+        return get(id);
+    }
+
+    private void requireApplicable(String type, String targetType) {
+        validate(type == null || type.isEmpty() || type.equals(targetType), "PACKAGE_TYPE_INVALID", "此套餐不适用于目标场地");
+    }
+
+    public Consumption voidSession(String actor, String id, String tableId, String reason) {
+        var order = get(id);
+        sameDay(actor, order);
+        var now = store.now();
+        requireLive(order, now);
+        check(order.tableId().equals(tableId), "VERSION_CONFLICT", "场地已变化，请刷新");
+        validate(reason != null && !reason.isBlank() && reason.length() <= 200, "REASON_REQUIRED", "请填写撤销原因，最多 200 字");
+        check(mapper.voidSession(id, now, actor, reason.strip()) == 1, "ORDER_SETTLED", "已登记实收或已结束，不能撤销");
+        tables.release(tableId, id);
+        store.audit(actor, "VOID_SESSION", id, tableId, "VOIDED", reason.strip());
         return get(id);
     }
 
@@ -145,6 +167,12 @@ public class OrderService {
         sameDay(actor, order);
         validate(change.reason != null && !change.reason.isBlank() && change.reason.length() <= 200,
                 "REASON_REQUIRED", "请填写更正原因，最多 200 字");
+        check(order.voidReason() == null, "ORDER_VOIDED", "已撤销的订单不可修改");
+        if (change.expectedAmount != null) {
+            var original = order.group() ? order.faceAmount() : order.actualAmount();
+            check(original != null && Money.parse(change.expectedAmount).compareTo(original) == 0,
+                    "VERSION_CONFLICT", "金额已变化，请刷新后核对");
+        }
         var amount = Money.parse(change.amount);
         if (order.group()) {
             validate("faceAmount".equals(change.field), "FIELD_FORBIDDEN", "只能更正团购表面金额");
@@ -160,6 +188,7 @@ public class OrderService {
 
     public String correctClosed(String actor, AmountCorrection input) {
         var order = get(input.targetId());
+        check(order.voidReason() == null, "ORDER_VOIDED", "已撤销的订单不可修改");
         days.requireClosed(order.businessDayId());
         check(order.endedAt() != null, "ORDER_NOT_CLOSED", "仅可更正已关台消费单");
         boolean face = "faceAmount".equals(input.field());
@@ -175,6 +204,7 @@ public class OrderService {
 
     public Consumption groupActual(String actor, String id, String input, String reason) {
         var order = get(id);
+        check(order.voidReason() == null, "ORDER_VOIDED", "已撤销的订单不可修改");
         validate(order.group(), "FIELD_FORBIDDEN", "仅限团购实收");
         validate(reason == null || reason.length() <= 200, "REASON_INVALID", "备注最多 200 字");
         var amount = Money.parse(input);

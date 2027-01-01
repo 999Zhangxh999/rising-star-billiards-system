@@ -57,8 +57,9 @@ class OrderController {
     }
 
     @GetMapping("/consumptions")
-    Api<?> list(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
-        var day = days.current();
+    Api<?> list(@RequestParam(required=false) String businessDayId,
+                @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
+        var day = businessDayId == null ? days.current() : days.byId(businessDayId);
         return Api.ok(Page.of(day == null ? List.of() : orders.list(day.id()), page, size));
     }
 
@@ -72,6 +73,19 @@ class OrderController {
             return orders.open(p.getName(), new OrderService.Open(input.tableId(), type, input.packageId(),
                     input.faceAmount(), input.oldSystemOpened()), null);
         });
+    }
+
+    record VoidInput(String tableId, String reason) {}
+
+    @PostMapping("/consumptions/{id}/void")
+    Api<?> voidSession(Principal p, @PathVariable String id, @RequestBody VoidInput input) {
+        return store.write(p.getName(), input, () -> orders.voidSession(p.getName(), id, input.tableId, input.reason));
+    }
+
+    @GetMapping("/transfers")
+    Api<?> transfers() {
+        var day = days.current();
+        return Api.ok(day == null ? List.of() : orders.transfers(day.id()));
     }
 
     @PostMapping("/consumptions/{id}/close")

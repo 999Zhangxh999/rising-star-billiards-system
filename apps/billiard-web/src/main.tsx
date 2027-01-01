@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { ConfigProvider, App } from 'antd'
+import { App } from 'antd'
+import { Appearance } from './appearance'
 import zhCN from 'antd/locale/zh_CN'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useAuth } from './stores/auth'
@@ -19,11 +20,11 @@ function Router() {
 }
 
 createRoot(document.getElementById('root')!).render(
-  <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#10634e', borderRadius: 9 } }}>
-    <App>
+  <Appearance locale={zhCN}>
+    <App message={{maxCount:2, duration:2}}>
       <QueryClientProvider client={client}>
         <BrowserRouter><Router /></BrowserRouter>
       </QueryClientProvider>
     </App>
-  </ConfigProvider>,
+  </Appearance>,
 )

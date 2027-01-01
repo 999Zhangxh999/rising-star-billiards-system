@@ -41,9 +41,8 @@
   function money2(v) { return '¥' + Number(v || 0).toFixed(2); }
   function moneyInt(v) { const n = Number(v || 0); return '¥' + (Number.isInteger(n) ? String(n) : n.toFixed(2)); }
   function dateSpaced(label) { return String(label || '').replace(/^(\d+)月(\d+)日$/, '$1 月$2 日'); }
-  function todayMMDD() {
-    const d = new Date(serverNow() + 8 * 3600 * 1000);
-    return pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate());
+  function dailyNumber(value) {
+    return Number(value) > 0 ? String(value).padStart(3, '0') : '—';
   }
   function toast(msg, ms) {
     toastEl.textContent = msg;
@@ -681,11 +680,10 @@
     const u = app.user;
     const tplName = u.phoneAuthorized ? 'booking_info_filled' : 'booking_info';
     let rows = await getTpl(tplName);
-    const ticketNo = `${todayMMDD()}-${t.code}`;
     const dep = Number(t.depositAmount);
     const mj = isMj(t);
     rows = rep(rows, {
-      '1228-03': ticketNo,
+      '1228-03': '待生成',
       '03 号台': mj ? { t: '麻将室', x: 123 } : tableName(t),
       '3': mj ? { t: '中', mahjong: true } : ballNo(t.code),
       '脸谱斯诺克': pdfType(t),
@@ -811,7 +809,7 @@
   function ticketTextMap(t) {
     const mj = isMj(t);
     return {
-      '1228-03': t.ticketNo,
+      '1228-03': dailyNumber(t.dailyNo),
       '03 号台': mj ? { t: '麻将室', x: 127 } : tableName(t),
       '3': mj ? { t: '中', mahjong: true } : ballNo(t.tableCode),
       '脸谱斯诺克': pdfType(t),
@@ -1050,9 +1048,13 @@
       const s = stampOf(t);
       if (s) html += `<div class="stamp sm ${s.cls}" style="left:292px;top:70px">${s.text}</div>`;
     }
+    const number = document.createElement('div');
+    number.className = 'tc-number';
+    number.textContent = '预约单 ' + dailyNumber(t.dailyNo);
     const meta = t.status === 'ACTIVE' ? `${t.arriveBy || '--:--'} 前到店` : cardMeta(t);
     html += `<div class="tc-date">${esc(dateSpaced(t.dateLabel))}</div><div class="tc-dot">·</div><div class="tc-meta">${esc(meta)}</div><div class="divider"></div>`;
     c.innerHTML = html;
+    c.appendChild(number);
     return c;
   }
   SCREENS.tickets = async function () {

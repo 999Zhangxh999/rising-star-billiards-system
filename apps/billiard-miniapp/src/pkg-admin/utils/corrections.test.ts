@@ -4,7 +4,7 @@ import { buildCorrectionInput, correctionOptions, formatCorrectionTime } from '.
 
 function row(overrides: Partial<Ledger> = {}): Ledger {
   return {
-    id: 'order-1',
+    id: 'order-1', dailyNo: 1,
     businessDayId: 'day-1',
     tableId: '1',
     type: 'REGULAR',

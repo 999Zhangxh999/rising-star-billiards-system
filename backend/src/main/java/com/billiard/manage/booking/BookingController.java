@@ -35,6 +35,11 @@ class BookingController {
                 actor.getAuthorities().stream().anyMatch(a -> a.getAuthority().equals("ROLE_STAFF"))));
     }
 
+    @PostMapping("/staff/reservations/search")
+    Api<?> searchBookings(Principal actor, @RequestBody BookingService.Search search) {
+        return Api.ok(bookings.search(actor.getName(), search));
+    }
+
     @GetMapping("/staff/reservations/{id}/phone")
     Api<?> phone(Principal p, @PathVariable String id) {
         return Api.ok(Map.of("phone", bookings.phone(p.getName(), id)));

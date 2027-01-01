@@ -37,6 +37,22 @@ public class Store {
         return LocalDateTime.now(clock).truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
     }
 
+    // Use the same write gate as normal commands, scheduled continuations and sandbox actions.
+    // A locking read sees the latest committed number even under MySQL REPEATABLE READ.
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public int nextBookingNo(String day) {
+        mapper.lock();
+        var last = mapper.lastBookingNo(day);
+        return last == null ? 1 : Math.incrementExact(last);
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public int nextOrderNo(String day) {
+        mapper.lock();
+        var last = mapper.lastOrderNo(day);
+        return last == null ? 1 : Math.incrementExact(last);
+    }
+
     public BigDecimal deposit() {
         return mapper.deposit();
     }

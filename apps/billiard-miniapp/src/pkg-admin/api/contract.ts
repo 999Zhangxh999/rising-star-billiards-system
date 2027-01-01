@@ -18,6 +18,8 @@ export interface ReservationsParams {
 
 export interface AppealItem {
   appealId: string
+  dailyNo?: number
+  businessDate?: string
   bookingId: string
   businessDayId?: string | null
   tableCode?: string | null
@@ -142,6 +144,7 @@ async function mockAppeals(params: AppealParams): Promise<ContractPage<AppealIte
     const booking = bookingMap.get(item.bookingId)
     byId.set(item.appealId, {
       ...item,
+      dailyNo: booking?.dailyNo,
       businessDayId: booking?.businessDayId ?? null,
       tableCode: booking?.tableCode ?? null,
       name: booking?.name ?? null,

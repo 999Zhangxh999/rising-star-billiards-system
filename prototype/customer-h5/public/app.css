@@ -58,6 +58,7 @@ body {
 .tcard .cardBg { position: absolute; left: 0; top: 0; filter: drop-shadow(0 6px 9px rgba(0, 0, 0, .28)); }
 .tcard .divider { position: absolute; left: 239px; top: 12px; bottom: 22px; border-left: 1.5px dashed #d8cfb4; }
 .tcard .tc-code { position: absolute; left: 21px; top: 24px; font-size: 22px; line-height: 1; font-weight: 600; color: #16382a; letter-spacing: .3px; white-space: nowrap; }
+.tcard .tc-number { position: absolute; left: 21px; top: 56px; font-size: 13px; line-height: 1; color: #385741; font-variant-numeric: tabular-nums; }
 .tcard .tc-type { position: absolute; left: 115px; top: 32px; font-size: 14px; line-height: 1; color: #5c6757; white-space: nowrap; }
 .tcard .tc-status-text { position: absolute; left: 270px; top: 48px; font-size: 15px; line-height: 1; color: #1f5f43; font-weight: 500; white-space: nowrap; }
 .tcard .tc-date { position: absolute; left: 21px; top: 83px; font-size: 13px; line-height: 1; color: #5c6757; white-space: nowrap; }

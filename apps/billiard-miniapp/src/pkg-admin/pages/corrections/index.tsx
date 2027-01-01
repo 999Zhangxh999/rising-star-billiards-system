@@ -1,3 +1,4 @@
+import { dailyNumber } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
 import { Picker, Text, View } from '@tarojs/components'
@@ -105,7 +106,7 @@ export default function CorrectionsPage() {
           <Text className='adm-corr-arrow'>&rarr;</Text>
           <Text className='adm-corr-new'>{formatMoney(row.newAmount)}</Text>
         </View>
-        <View className='adm-corr-meta'>操作人 {row.actor} · 原单 {row.targetId}</View>
+        <View className='adm-corr-meta'>操作人 {row.actor} · {row.type==='DEPOSIT'?'预约单':'消费单'} {dailyNumber(row.dailyNo)}</View>
         <View className='adm-corr-reason'>原因：{row.reason || '团购实收确认/调整（未填原因）'}</View>
       </View>
     ))}

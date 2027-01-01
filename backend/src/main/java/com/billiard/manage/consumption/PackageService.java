@@ -9,8 +9,8 @@ import static com.billiard.manage.common.BusinessError.*;
 
 @Service
 public class PackageService {
-    public record Offer(String id, String name, String channel, int minutes, BigDecimal faceAmount, boolean enabled) {}
-    public record PackageEdit(String name, String channel, BigDecimal minutes, String faceAmount, Boolean enabled) {}
+    public record Offer(String id, String name, String channel, int minutes, BigDecimal faceAmount, boolean enabled, String applicableType) {}
+    public record PackageEdit(String name, String channel, BigDecimal minutes, String faceAmount, Boolean enabled, String applicableType) {}
 
     private final PackageMapper mapper;
     private final DayService days;
@@ -34,7 +34,7 @@ public class PackageService {
 
     public Offer save(String actor, String id, PackageEdit input) {
         days.requireDuty(actor);
-        var old = id == null ? new Offer(Store.id(), "", "", 0, null, true)
+        var old = id == null ? new Offer(Store.id(), "", "", 0, null, true, null)
                 : found(mapper.find(id), "PACKAGE_NOT_FOUND", "套餐不存在");
         if (input.minutes != null) {
             validate(input.minutes.stripTrailingZeros().scale() <= 0 && input.minutes.signum() > 0
@@ -46,12 +46,20 @@ public class PackageService {
                 input.channel == null ? old.channel : input.channel.strip(),
                 input.minutes == null ? old.minutes : input.minutes.intValueExact(),
                 input.faceAmount == null ? old.faceAmount : Money.parse(input.faceAmount),
-                input.enabled == null ? old.enabled : input.enabled);
+                input.enabled == null ? old.enabled : input.enabled,
+                input.applicableType == null ? old.applicableType : input.applicableType.strip());
+        // Existing legacy offers can be disabled or edited before the store assigns their type.
+        if (id == null || input.applicableType != null) {
+            validate(offer.applicableType != null && !offer.applicableType.isBlank(),
+                    "PACKAGE_TYPE_REQUIRED", "请选择团购适用的台型或麻将室");
+            validate(mapper.typeCount(offer.applicableType) > 0, "PACKAGE_INVALID", "请选择已有场地类型");
+        }
         validate(!offer.name.isBlank() && offer.name.length() <= 64 && offer.minutes > 0
                 && offer.faceAmount != null && List.of("MEITUAN", "DOUYIN", "OTHER").contains(offer.channel),
                 "PACKAGE_INVALID", "检查名称、渠道、正整数分钟数及表面金额");
         if (id == null) mapper.insert(offer);
         else mapper.update(offer);
+        audit(actor, offer.id, "TYPE", old.applicableType, offer.applicableType);
         audit(actor, offer.id, "NAME", old.name, offer.name);
         audit(actor, offer.id, "CHANNEL", old.channel, offer.channel);
         audit(actor, offer.id, "MINUTES", old.minutes, offer.minutes);

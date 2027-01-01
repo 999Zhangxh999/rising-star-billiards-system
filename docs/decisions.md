@@ -19,7 +19,7 @@
 ### 吧台换台、团购接续与套餐维护
 
 - 在岗员工对当前营业日仍在使用的常规或团购单执行换台。提交原台和目标台 ID，目标须已启用且空闲，暂停线上预约不影响现场换入。一个事务内转移占用并记录操作人和时间。保持订单、原预约、开始时间、套餐快照、到期时间和接续设置。
-- 用台时长按实际换台节点分段。单台金额及订单数暂计入最后所在台，原营业日总额只算一次。原预约保留最初的台号。
+- 用台时长按实际换台节点分段。单台金额按各段用时乘时价分摊，同一台重复使用合并，原营业日总额只算一次。原预约保留最初的台号。
 - 团购默认到期释放。到期前可设置或取消转常规。确认后，团购按 plannedEndAt 结束，系统同时在当前台创建关联的常规单，起算时间为原到期时间。跨午夜仍归原营业日。关台后手录常规实收，团购实际到账由老板另填。提前关台取消接续，任务重跑不得重复开单。
 - 迟到且原台不可用时按未预约到店处理，改用现场开台接口，原预约保持超时，押金不随新单退还。同一营业日原台仍空闲时保留通融流程。
 - 仅在岗营业员维护套餐名称、渠道、分钟数、表面金额和启停。修改只影响以后开台，停用保留历史。老板维护团购实收。平台购买和核销仍独立进行。
@@ -29,8 +29,8 @@
 | POST | /staff/consumptions/{id}/transfer | fromTableId、toTableId |
 | PATCH | /staff/consumptions/{id}/continuation | continueAsRegular 布尔值 |
 | GET | /staff/group-packages | includeDisabled 默认 false |
-| POST | /staff/group-packages | name、channel、minutes、faceAmount |
-| PATCH | /staff/group-packages/{id} | 按需传 name、channel、minutes、faceAmount、enabled |
+| POST | /staff/group-packages | name、channel、applicableType、minutes、faceAmount |
+| PATCH | /staff/group-packages/{id} | 按需传 name、channel、applicableType、minutes、faceAmount、enabled |
 
 换台迁移（吧台旧库 V5，新库 V7）为 consumption_order 增加接续设置和来源团购单唯一关联，为 group_package 增加启停字段。table_transfer 保存换台顺序和时间，原有订单无需补录。接口调用详见仓库 docs/staff-sessions.md。
 
@@ -39,7 +39,7 @@
 - 顾客进入支付流程即锁定球台，WAIT_PAY 最长 5 分钟且不跨营业日 24:00。同账号仅一笔待支付或有效预约，其他顾客及吧台不可占用。取消或超时未支付释放，不扣押金。付款成功后转 ACTIVE，再保留 30 分钟且不跨 24:00。支付晚到或不符合条件自动退款，不影响其他占用。
 - 营业日北京时间次日 00:00 前禁止收班，之后仍须全场清台、无有效预约及在用球台、灯全关。
 - 已付款预约超时自动按押金快照入账，成功通融退款后自动冲减原营业日押金收入至 0，重复回调或重试不得重复记账。常规消费实收和团购实收仍手工录入。
-- 换台营收暂计最后一台，时长按实际分段。单台总营收包含常规实收和已确认团购实收，两者分列，超时押金独立统计。
+- 换台按各段用时与时价的乘积分摊，缺价时单列待分摊。单台总营收包含常规实收和已确认团购实收，两者分列，超时押金独立统计。
 - 团购完成外部核销后直接在新系统开台，oldSystemOpened 仅为旧客户端兼容字段，可省略。老板不维护套餐。
 - 员工账号暂由开发负责人配置固定吧台账号，老板端账号管理后置。顾客可查看本人全部历史预约及退款状态，接口 GET /api/v1/customer/reservations?page=1&size=20，按创建时间倒序。
 - 锁台迁移（新库 V8，原吧台库 V6）关闭升级前未锁台的 WAIT_PAY 历史单及待支付记录，保留有效预约、历史账目及原有账号。自动入账从新版超时事件起执行，已日结旧账保持原值。

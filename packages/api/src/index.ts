@@ -1,6 +1,6 @@
 import { client, type Transport } from './transport'
 import type {
-  AdminBooking, AppealDecision, AppealFilters, AppealInput, BookingFilters, CustomerAppeal, CustomerHome,
+  Transfer, AdminBooking, AppealDecision, AppealFilters, AppealInput, BookingFilters, CustomerAppeal, CustomerHome,
   CustomerTable, ManagedAppeal, ProfileResult, StorePage, TableMap, Ticket, Timestamp,
   Arrival, Attendance, Board, Booking, ReportBreakdown, Correction, CorrectionInput, Day, GroupInput, Ledger,
   Offer, OfferInput, Order, Overview, Page, Session, Shift, Table, TableInput,
@@ -65,11 +65,18 @@ export function createApi(transport: Transport) {
     },
     staff: {
       ...appealApi('staff'),
+      days: () => call<Pick<Day,'id'|'businessDate'|'status'>[]>('/staff/business-days'),
       current: () => call<Shift>('/staff/business-days/current'),
       clockIn: () => post<Day>('/staff/attendance/clock-in'),
       clockOut: (body: { allTablesCleared: boolean; noTablesInUse: boolean; lightsOff: boolean }) =>
         post<Day>('/staff/business-days/close-and-clock-out', body),
       tables: () => call<Board>('/staff/tables'),
+      maintenance: (id: string, paused: boolean) => call<unknown>('/staff/tables/' + id + '/maintenance', 'PATCH', { paused }),
+      searchBookings: (body: { period?: string; phone?: string; tableId?: string; status: string; page: number; size: number }) =>
+        post<Page<Booking>>('/staff/reservations/search', body),
+      transfers: () => call<Transfer[]>('/staff/transfers'),
+      voidSession: (id: string, tableId: string, reason: string, key?: string) =>
+        call<Order>('/staff/consumptions/' + id + '/void', 'POST', { tableId, reason }, key),
       pause: (id: string, paused: boolean) => post('/staff/tables/' + id + (paused ? '/pause' : '/resume')),
       bookings: (params?: Filters) => call<Page<Booking>>('/staff/reservations' + query(params)),
       phone: (id: string) => call<{ phone: string }>('/staff/reservations/' + id + '/phone'),
@@ -92,8 +99,8 @@ export function createApi(transport: Transport) {
       group: (body: GroupInput) => post<Order>('/staff/consumptions/group', body),
       orders: (params?: Filters) => call<Page<Order>>('/staff/consumptions' + query(params)),
       close: (id: string, actualAmount?: string) => post<Order>('/staff/consumptions/' + id + '/close', { actualAmount }),
-      correct: (id: string, field: 'actualAmount' | 'faceAmount', amount: string, reason: string) =>
-        call<Order>('/staff/consumptions/' + id + '/amount', 'PATCH', { field, amount, reason }),
+      correct: (id: string, field: 'actualAmount' | 'faceAmount', amount: string, reason: string, expectedAmount?: string) =>
+        call<Order>('/staff/consumptions/' + id + '/amount', 'PATCH', { field, amount, reason, expectedAmount }),
       ticket: () => post<{ ticket: string }>('/auth/ws-ticket'),
     },
     admin: {
@@ -114,6 +121,7 @@ export function createApi(transport: Transport) {
       days: (params?: Filters) => call<Page<Day>>('/admin/business-days' + query(params)),
       overview: (businessDayId?: string) => call<Overview>('/admin/overview' + query({ businessDayId })),
       ledger: (filters?: Filters) => call<Page<Ledger>>('/admin/reports/ledger' + query(filters)),
+      hourlyRate: (id: string, amount: string) => call<string>('/admin/tables/' + id + '/hourly-rate', 'PUT', { amount }),
       deposit: (amount: string) => call<string>('/admin/config/deposit', 'PUT', { amount }),
       actual: (id: string, actualAmount: string, reason?: string, key?: string) =>
         call<Order>('/admin/consumptions/' + id + '/group-actual-amount', 'PATCH', { actualAmount, reason }, key),

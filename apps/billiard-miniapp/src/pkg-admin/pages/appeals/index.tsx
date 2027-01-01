@@ -1,3 +1,4 @@
+import { dailyNumber } from '@star/api'
 import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useRouter } from '@tarojs/taro'
@@ -175,12 +176,11 @@ export default function AppealsPage() {
         )}
         {item.description && <View className='adm-ap-desc'>顾客说明：{item.description}</View>}
         <View className='adm-ap-meta'>提交 {formatClock(item.createdAt)}
-          {item.ticketNo ? ` · 票根 ${item.ticketNo.slice(0, 10)}` : ''}
           {item.resolvedAt ? ` · 处理 ${formatClock(item.resolvedAt)}` : ''}
         </View>
         <View className='adm-ap-meta'>{appealOutcomeText(item.status, item.refundStatus)}</View>
         {item.resolutionNote && <View className='adm-ap-meta'>处理意见：{item.resolutionNote}</View>}
-        <View className='adm-ap-id'>申诉号 {item.appealId.slice(0, 8)}</View>
+        <View className='adm-ap-id'>预约单 {dailyNumber(item.dailyNo)} · {item.businessDate || item.createdAt.slice(0,10)}</View>
 
         {item.status === 'PENDING' && !isEditing && (
           <View className='adm-ap-actions'>

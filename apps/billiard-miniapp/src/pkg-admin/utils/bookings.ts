@@ -8,6 +8,7 @@ export type AdminBookingStatus =
 
 /** 老板端预约明细：整合版 /admin/reservations 全量 8 状态视图，兼容现有 /staff/reservations。 */
 export interface AdminBooking {
+  dailyNo?: number
   bookingId: string
   businessDayId: string
   tableId: string

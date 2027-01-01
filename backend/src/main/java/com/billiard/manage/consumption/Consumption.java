@@ -8,9 +8,11 @@ public record Consumption(String id, String businessDayId, String tableId, Strin
                           String channel, String packageId, String packageName, Integer plannedMinutes,
                           BigDecimal faceAmount, BigDecimal actualAmount, LocalDateTime startedAt,
                           LocalDateTime plannedEndAt, LocalDateTime endedAt, String openedBy,
-                          boolean continueAsRegular, String sourceGroupId) {
+                          boolean continueAsRegular, String sourceGroupId, String applicableType,
+                          BigDecimal hourlyRate, String voidReason, String voidBy, int dailyNo) {
     @JsonProperty("status")
     public String status() {
+        if (voidReason != null) return "VOIDED";
         return endedAt == null ? "IN_USE" : "CLOSED";
     }
 

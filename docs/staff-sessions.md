@@ -2,7 +2,7 @@
 
 [整合版接口及联合验收](integration-v9.md) · 先看五分钟锁台、申诉处理、营业日参数和数据库升级差异。
 
-B 在吧台网页使用 `api.staff`。A 继续刷新顾客台态，C 使用原来的账目和单台统计接口。所有路径前缀为 `/api/v1`。启动新版后端时 Flyway 自动按数据库历史升级到 V10，操作示例可在 [Swagger](http://127.0.0.1:18080/swagger-ui.html#/order-controller) 调试。
+B 在吧台网页使用 `api.staff`。A 继续刷新顾客台态，C 使用原来的账目和单台统计接口。所有路径前缀为 `/api/v1`。启动新版后端时 Flyway 自动按数据库历史升级到 V11，操作示例可在 [Swagger](http://127.0.0.1:18080/swagger-ui.html#/order-controller) 调试。
 
 写操作要求 STAFF 身份且已上班打卡，老板账号无套餐写权限。新操作使用新的 UUID，网络重试保留原键。以下写方法均可将幂等键作为最后一个参数传入，省略时共享客户端自动生成。每次成功后重新查询台态与消费单。冲突时先刷新，再请员工确认。
 
@@ -16,7 +16,7 @@ const moved = await api.staff.transfer(order.id, order.tableId, target.id)
 
 常规和团购使用中可换台。目标必须启用且 FREE，暂停线上预约的空闲台仍可选。返回更新后的 Order。原台释放、目标占用、消费单和换台记录在同一事务提交。换台后沿用 startedAt、plannedEndAt、套餐快照、原预约和接续开关。员工无需关台或重新开单。
 
-单台时长按实际使用分段，账单归当前或最终所在台。例：01 台打 20 分钟，02 台打 30 分钟后实收 60 元。按台统计分别为 1200 秒和 1800 秒，02 台记 1 单、60 元。营业日账目只有 1 单、3000 秒、60 元。C 展示单台时长请读 `admin.breakdown('tables', dayId)` 的 seconds，账目明细中的 seconds 是整单时长。
+单台时长按实际使用分段，常规实收、团购表面金额和团购实收各自按时长乘单价分摊。示例，01 台 40 元/小时用 30 分钟，03 台 20 元/小时用 30 分钟，实收 60 元分别记 40 和 20 元。全店一张原单，单台筛选只读分摊结果。缺少时价时显示待分摊。维修台不可换入。团购按订单台型快照筛选。麻将室不参与换台。
 
 ## 2. 团购到期转常规按钮
 
@@ -48,13 +48,13 @@ await api.staff.setContinuation(order.id, false)
 
 ```ts
 const offer = await api.staff.createPackage({
-  name: '美团双人 2 小时', channel: 'MEITUAN', minutes: 120, faceAmount: '58.00'
+  name: '美团双人 2 小时', channel: 'MEITUAN', applicableType: '星牌斯诺克', minutes: 120, faceAmount: '58.00'
 })
 await api.staff.editPackage(offer.id, { name: '美团双人 3 小时', minutes: 180, faceAmount: '78.00' })
 await api.staff.editPackage(offer.id, { enabled: false }) // 停用
 ```
 
-套餐写入返回 Offer。渠道取 MEITUAN、DOUYIN、OTHER。名称 1–64 字，minutes 为正整数分钟，金额为元的字符串，最多两位小数。新建默认启用，修改只传变化字段，恢复传 enabled 为 true。修改后刷新开台选择列表和管理列表。
+新增时 applicableType 必填，取球台列表的 type 原值。历史通用套餐可补录台型。套餐写入返回 Offer。渠道取 MEITUAN、DOUYIN、OTHER。名称 1–64 字，minutes 为正整数分钟，金额为元的字符串，最多两位小数。新建默认启用，修改只传变化字段，恢复传 enabled 为 true。修改后刷新开台选择列表和管理列表。
 
 已开单保留原套餐的渠道、名称、分钟数、表面金额和到期时间。开台直接选择套餐及可编辑的 faceAmount，oldSystemOpened 可省略。购买和核销由门店在外部平台完成，老板仅维护到账金额。
 

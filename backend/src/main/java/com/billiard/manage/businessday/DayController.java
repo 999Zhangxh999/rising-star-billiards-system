@@ -33,6 +33,14 @@ class DayController {
         return Api.ok(new Current(days.current(), days.onDuty(p.getName()), store.now()));
     }
 
+    record DayOption(String id, java.time.LocalDate businessDate, String status) {}
+
+    @GetMapping("/business-days")
+    Api<?> staffDays() {
+        return Api.ok(days.history().stream()
+                .map(day -> new DayOption(day.id(), day.businessDate(), day.status())).toList());
+    }
+
     @GetMapping("/attendance/me")
     Api<?> attendance(Principal p, @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
         return Api.ok(Page.of(days.attendance(p.getName(), null), page, size));

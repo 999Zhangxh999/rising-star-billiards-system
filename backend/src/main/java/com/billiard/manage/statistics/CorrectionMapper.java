@@ -8,7 +8,7 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 interface CorrectionMapper {
     record Entry(String id, String businessDayId, String targetId, String type, String field,
-                 String oldAmount, String newAmount, String reason, String actor, LocalDateTime occurredAt) {}
+                 String oldAmount, String newAmount, String reason, String actor, LocalDateTime occurredAt, int dailyNo) {}
 
     // Only financial changes are public here. Never expose unrelated audit events such as phone lookups.
     String READ = """
@@ -16,7 +16,7 @@ interface CorrectionMapper {
                a.target_id, COALESCE(o.type,'DEPOSIT') AS type,
                CASE a.action_type WHEN 'CORRECT_DEPOSIT' THEN 'depositRevenue'
                     WHEN 'CORRECT_FACE' THEN 'faceAmount' ELSE 'actualAmount' END AS field,
-               a.before_value AS old_amount, a.after_value AS new_amount, a.reason, a.actor, a.occurred_at
+               a.before_value AS old_amount, a.after_value AS new_amount, a.reason, a.actor, a.occurred_at, COALESCE(o.daily_no,b.daily_no) AS daily_no
         FROM audit_log a
         LEFT JOIN consumption_order o ON o.id=a.target_id
             AND a.action_type IN ('CORRECT_FACE','CORRECT_ACTUAL','GROUP_ACTUAL')
