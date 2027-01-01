@@ -1,3 +1,4 @@
+import { dailyNumber } from '@star/api'
 import { tableName } from '@star/api'
 import { useState } from 'react'
 import Taro, { useDidShow, useReachBottom, useRouter } from '@tarojs/taro'
@@ -10,7 +11,7 @@ import GroupActualEditor from '../../components/GroupActualEditor'
 import StatusTag from '../../components/StatusTag'
 import { buildLedgerCsv, ledgerFileName } from '../../utils/export'
 import { channelOptionsOf, type ChannelOption } from '../../utils/channels'
-import { formatClock, formatDate, formatDuration, formatMoney, ledgerTypeLabel } from '../../utils/money'
+import { formatClock, formatDuration, formatMoney, ledgerTypeLabel } from '../../utils/money'
 import './index.css'
 
 const SIZE = 20
@@ -83,10 +84,11 @@ export default function LedgerPage() {
 
   async function fetchAllRows(targetDay: string | undefined, targetChannel = channel): Promise<Ledger[]> {
     const all: Ledger[] = []
-    for (let p = 1; p <= 20; p++) {
+    for (let p = 1; ; p++) {
       const res = await api.admin.ledger({ businessDayId: targetDay, tableId, channel: targetChannel, page: p, size: 100 })
       all.push(...res.items)
-      if (all.length >= res.total || res.items.length === 0) break
+      if (all.length >= res.total) break
+      if (!res.items.length) throw new Error('账目已变化，请刷新后重试')
     }
     return all
   }
@@ -103,7 +105,7 @@ export default function LedgerPage() {
       setExporting(true)
       Taro.showLoading({ title: '正在导出...' })
       const rows = await fetchAllRows(dayId)
-      const dayLabel = selectedDay ? formatDate(selectedDay.businessDate) : '营业日'
+      const dayLabel = selectedDay?.businessDate ?? '营业日'
       const csv = buildLedgerCsv(rows, dayLabel, tableMap)
       const fileName = ledgerFileName(dayLabel, tableId ? tableMap[tableId] : undefined,
         channel ? channelOptions.find(o => o.key === channel)?.label : undefined)
@@ -148,13 +150,13 @@ export default function LedgerPage() {
   return <View className='adm-ledger'>
     <View className='adm-ledger-head'>
       <Text className='adm-ledger-title'>
-        {tableId ? `单台账目 · ${tableName(tableMap[tableId] ?? '', '号台')}` : '全部账目'}{channel ? ` · ${selectedChannel?.label ?? ''}` : ''}
+        {tableId ? `单台账目 · ${tableId==='UNALLOCATED'?'待分摊':tableName(tableMap[tableId] ?? tableId, '号台')}` : '全部账目'}{channel ? ` · ${selectedChannel?.label ?? ''}` : ''}
       </Text>
       <Text className='adm-ledger-count'>共 {total} 笔</Text>
     </View>
 
     <View className='adm-card'>
-      <Picker mode='selector' range={days.map(d => `${formatDate(d.businessDate)} ${d.status === 'OPEN' ? '营业中' : '已日结'}`)}
+      <Picker mode='selector' range={days.map(d => `${d.businessDate} ${d.status === 'OPEN' ? '营业中' : '已日结'}`)}
         value={dayIndex}
         onChange={e => {
           const day = days[Number(e.detail.value)]
@@ -176,7 +178,7 @@ export default function LedgerPage() {
           })()
         }}>
         <View className='adm-ledger-day'>
-          <Text>营业日：{selectedDay ? formatDate(selectedDay.businessDate) : '全部'}</Text>
+          <Text>营业日：{selectedDay ? selectedDay.businessDate : '全部'}</Text>
           <Text className='adm-ledger-switch'>切换</Text>
         </View>
       </Picker>
@@ -209,6 +211,7 @@ export default function LedgerPage() {
       </View>
     </View>
 
+    {tableId && <View className='adm-card'>单台账目仅展示分摊金额。确认团购实收或更正原单请进入「全部账目」。</View>}
     {items.length === 0 && !loading && <View className='adm-card adm-ledger-empty'>暂无账目记录</View>}
 
     {items.map(entry => (
@@ -220,7 +223,10 @@ export default function LedgerPage() {
             tone={entry.type === 'DEPOSIT' ? 'warn' : 'success'} />
         </View>
         <View className='adm-ledger-meta'>
-          {tableMap[entry.tableId] ? tableName(tableMap[entry.tableId]) : '未关联球台'} · {formatClock(entry.startedAt)} · {formatDuration(entry.seconds)}
+          {selectedDay?.businessDate} · {entry.type==='DEPOSIT'?'预约单':'消费单'} {dailyNumber(entry.dailyNo)}
+        </View>
+        <View className='adm-ledger-meta'>
+          {entry.tableId==='UNALLOCATED'?'待分摊':tableMap[entry.tableId] ? tableName(tableMap[entry.tableId]) : '未关联球台'} · {formatClock(entry.startedAt)} · {formatDuration(entry.seconds)}
         </View>
         <View className='adm-ledger-money'>
           <Text>{entry.type === 'GROUP' ? `表面 ${formatMoney(entry.faceAmount, false)}` : '非团购单'}</Text>
@@ -229,7 +235,7 @@ export default function LedgerPage() {
         {entry.needsRevenueCorrection && <View className='adm-ledger-alert'>
           已退款但仍有扣留押金收入，请登记更正为零
         </View>}
-        {entry.type === 'GROUP' && <GroupActualEditor
+        {!tableId && entry.type === 'GROUP' && <GroupActualEditor
           orderId={entry.id}
           faceAmount={entry.faceAmount}
           actualAmount={entry.actualAmount}
@@ -237,7 +243,7 @@ export default function LedgerPage() {
           onOpenChange={next => setActiveEditor(next ? { id: entry.id, kind: 'group' } : null)}
           onSaved={() => fetchPage(dayId, 1, false)}
         />}
-        {selectedDay?.status === 'CLOSED' && (
+        {!tableId && (entry.type!=='DEPOSIT'||entry.needsRevenueCorrection) && selectedDay?.status === 'CLOSED' && (
           activeEditor?.id === entry.id && activeEditor.kind === 'correction'
             ? <CorrectionEditor
               row={entry}

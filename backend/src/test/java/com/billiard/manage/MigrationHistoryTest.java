@@ -25,11 +25,18 @@ class MigrationHistoryTest {
         Flyway.configure().dataSource(source).locations("classpath:db/migration","classpath:db/demo",
                 path + "/migration", path + "/demo").target(String.valueOf(version)).load().migrate();
         db.update("UPDATE store_config SET deposit_amount=37.50");
+        db.update("INSERT INTO business_day(id,business_date,opened_by,opened_at) VALUES('old','2026-12-20','staff01','2026-12-20 10:00:00')");
+        for (String id : new String[]{"b","a"}) {
+            db.update("INSERT INTO consumption_order(id,business_day_id,table_id,type,channel,started_at,opened_by,ended_at,actual_amount) "
+                    + "VALUES(?,'old','1','REGULAR','REGULAR','2026-12-20 11:00:00','staff01','2026-12-20 11:40:00',30)", id);
+        }
         var config = Flyway.configure().dataSource(source).locations("classpath:db/migration","classpath:db/demo");
         new MigrationHistory().customize(config);
         var flyway = config.load();
         flyway.migrate();
         flyway.validate();
+        assertThat(db.queryForList("SELECT daily_no FROM consumption_order WHERE business_day_id='old' ORDER BY id", Integer.class))
+                .containsExactly(1, 2);
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         assertThat(db.queryForObject("SELECT deposit_amount FROM store_config", Double.class)).isEqualTo(37.5);
         assertThat(db.queryForObject("SELECT COUNT(*) FROM billiard_table WHERE type='普台'", Integer.class)).isEqualTo(3);

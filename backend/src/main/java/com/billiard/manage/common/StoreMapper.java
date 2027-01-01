@@ -11,6 +11,12 @@ interface StoreMapper {
     @Select("SELECT deposit_amount FROM store_config WHERE id=1 FOR UPDATE")
     BigDecimal lock();
 
+    @Select("SELECT daily_no FROM booking WHERE business_day_id=#{day} ORDER BY daily_no DESC LIMIT 1 FOR UPDATE")
+    Integer lastBookingNo(String day);
+
+    @Select("SELECT daily_no FROM consumption_order WHERE business_day_id=#{day} ORDER BY daily_no DESC LIMIT 1 FOR UPDATE")
+    Integer lastOrderNo(String day);
+
     @Select("SELECT deposit_amount FROM store_config WHERE id=1")
     BigDecimal deposit();
 

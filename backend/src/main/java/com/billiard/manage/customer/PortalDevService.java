@@ -180,7 +180,7 @@ public class PortalDevService {
         check(day != null && day.accepts(t), "BUSINESS_DAY_NOT_OPEN", "门店未营业，请先开班");
         check(table.kind() == null, "TABLE_NOT_AVAILABLE", "该球台当前不可开台");
         String id = Store.id();
-        mapper.insertSession(id, day.id(), table.tableId(), t);
+        mapper.insertSession(id, day.id(), table.tableId(), t, store.nextOrderNo(day.id()));
         mapper.takeOccupancy(table.tableId(), "SESSION_REGULAR", id);
         store.audit("staff01", "OPEN_SESSION", table.tableId(), null, null, null);
         return PortalService.map("tableCode", table.tableCode(), "startedAt", t, "plannedEndAt", null, "serverTime", t);
@@ -308,8 +308,8 @@ public class PortalDevService {
         for (var e : sessions.entrySet()) {
             String tableId = tableIdOf(e.getKey());
             String orderId = "seed-session-" + today + "-" + e.getKey();
-            jdbc.update("INSERT INTO consumption_order(id,business_day_id,table_id,type,channel,started_at,opened_by) VALUES(?,?,?,'REGULAR','REGULAR',?,?)",
-                    orderId, dayId, tableId, now.minusMinutes(e.getValue()), "staff01");
+            jdbc.update("INSERT INTO consumption_order(id,business_day_id,table_id,type,channel,started_at,opened_by,daily_no) VALUES(?,?,?,'REGULAR','REGULAR',?,?,?)",
+                    orderId, dayId, tableId, now.minusMinutes(e.getValue()), "staff01", store.nextOrderNo(dayId));
             jdbc.update("INSERT INTO table_occupancy(table_id,kind,ref_id) VALUES(?,?,?)", tableId, "SESSION_REGULAR", orderId);
         }
 
@@ -325,9 +325,9 @@ public class PortalDevService {
             String id = "seed-active-" + today + "-" + code;
             String payNo = "PAY-SEED-" + today + "-" + code;
             jdbc.update("""
-                    INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,expires_at,deposit_amount)
-                    VALUES(?,?,?,?,?,'ACTIVE',?,?,?,20.00)
-                    """, id, dayId, tableId, o[1], o[2], paidAt.minusMinutes(1), capToday(paidAt.minusMinutes(1).plusMinutes(BookingService.PAY_MINUTES), today), capToday(paidAt.plusMinutes(30), today));
+                    INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,expires_at,deposit_amount,daily_no)
+                    VALUES(?,?,?,?,?,'ACTIVE',?,?,?,20.00,?)
+                    """, id, dayId, tableId, o[1], o[2], paidAt.minusMinutes(1), capToday(paidAt.minusMinutes(1).plusMinutes(BookingService.PAY_MINUTES), today), capToday(paidAt.plusMinutes(30), today), store.nextBookingNo(dayId));
             jdbc.update("INSERT INTO payment_order(payment_no,booking_id,amount,status,paid_at) VALUES(?,?,20.00,'SUCCESS',?)",
                     payNo, id, paidAt);
             jdbc.update("INSERT INTO table_occupancy(table_id,kind,ref_id) VALUES(?,?,?)", tableId, "BOOKING", id);
@@ -361,8 +361,8 @@ public class PortalDevService {
             LocalDateTime fulfilledAt = "FULFILLED".equals(status) ? expiresAt : null;
             jdbc.update("""
                     INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,expires_at,
-                        timed_out_at,cancelled_at,fulfilled_at,deposit_amount,deposit_revenue)
-                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,20.00,?)
+                        timed_out_at,cancelled_at,fulfilled_at,deposit_amount,deposit_revenue,daily_no)
+                    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,20.00,?,1)
                     """, id, histDayId, tableId, "wx-1234", "小林", status, createdAt, createdAt.plusMinutes(BookingService.PAY_MINUTES),
                     expiresAt, timedOutAt, cancelledAt, fulfilledAt, revenue == null ? null : new java.math.BigDecimal(revenue));
             jdbc.update("INSERT INTO payment_order(payment_no,booking_id,amount,status,paid_at) VALUES(?,?,20.00,'SUCCESS',?)",

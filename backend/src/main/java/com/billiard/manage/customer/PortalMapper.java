@@ -25,7 +25,7 @@ interface PortalMapper {
                      String tableCode, String tableType, LocalDate businessDate,
                      String paymentNo, String paymentStatus, LocalDateTime paidAt,
                      String refundId, String refundStatus, String refundReason, LocalDateTime refundCreatedAt,
-                     String phone, String nickname) {}
+                     String phone, String nickname, int dailyNo) {}
 
     record AppealRow(String id, String bookingId, String customerId, String reason, String description,
                      String status, LocalDateTime createdAt, LocalDateTime resolvedAt, String resolvedBy,
@@ -44,7 +44,7 @@ interface PortalMapper {
 
     String TABLE_SELECT = """
         SELECT t.id AS table_id, t.code AS table_code, t.type AS table_type, t.map_x AS map_x, t.map_y AS map_y,
-               t.enabled AS enabled, t.reservation_paused AS reservation_paused,
+               (t.enabled AND NOT t.maintenance) AS enabled, t.reservation_paused AS reservation_paused,
                o.kind AS kind, o.ref_id AS ref_id,
                b.name AS reserver_name, b.expires_at AS reserver_expires_at,
                co.started_at AS occupied_since, co.planned_end_at AS occupied_until,
@@ -69,7 +69,7 @@ interface PortalMapper {
                b.cancelled_at, b.fulfilled_at, b.conflict_reason, t.code AS table_code, t.type AS table_type, d.business_date AS business_date,
                p.payment_no AS payment_no, p.status AS payment_status, p.paid_at AS paid_at,
                r.id AS refund_id, r.status AS refund_status, r.reason AS refund_reason, r.created_at AS refund_created_at,
-               c.phone AS phone, c.nickname AS nickname
+               c.phone AS phone, c.nickname AS nickname, b.daily_no
         FROM booking b
         JOIN billiard_table t ON t.id = b.table_id
         JOIN business_day d ON d.id = b.business_day_id
@@ -149,10 +149,10 @@ interface PortalMapper {
     void setRefundMode(String mode);
 
     @Insert("""
-        INSERT INTO consumption_order(id, business_day_id, table_id, type, channel, started_at, opened_by)
-        VALUES(#{id}, #{dayId}, #{tableId}, 'REGULAR', 'REGULAR', #{startedAt}, 'staff01')
+        INSERT INTO consumption_order(id, business_day_id, table_id, type, channel, started_at, opened_by, daily_no)
+        VALUES(#{id}, #{dayId}, #{tableId}, 'REGULAR', 'REGULAR', #{startedAt}, 'staff01', #{dailyNo})
         """)
-    void insertSession(String id, String dayId, String tableId, LocalDateTime startedAt);
+    void insertSession(String id, String dayId, String tableId, LocalDateTime startedAt, int dailyNo);
 
     @Update("""
         UPDATE consumption_order SET ended_at = #{at},

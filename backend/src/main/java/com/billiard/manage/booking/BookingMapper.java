@@ -11,8 +11,23 @@ interface BookingMapper {
     @Select("SELECT * FROM booking WHERE id=#{id}")
     Booking find(String id);
 
-    @Select("SELECT * FROM booking WHERE business_day_id=#{day} ORDER BY created_at DESC,id")
+    @Select("SELECT * FROM booking WHERE business_day_id=#{day} ORDER BY daily_no DESC")
     List<Booking> list(String day);
+
+    String FILTER = """
+        FROM booking b JOIN customer c ON c.id=b.customer_id
+        WHERE (#{fromTime} IS NULL OR b.created_at >= #{fromTime})
+          AND (#{untilTime} IS NULL OR b.created_at < #{untilTime})
+          AND (#{phone} IS NULL OR c.phone LIKE CONCAT('%', #{phone}))
+          AND (#{tableId} IS NULL OR b.table_id=#{tableId})
+          AND (#{status}='ALL' OR b.status=#{status} OR (#{status}='CURRENT' AND b.status IN ('WAIT_PAY','ACTIVE')))
+        """;
+
+    @Select("SELECT COUNT(*) " + FILTER)
+    int count(BookingService.Filter filter);
+
+    @Select("SELECT b.* " + FILTER + " ORDER BY b.created_at,b.daily_no LIMIT #{size} OFFSET #{offset}")
+    List<Booking> search(BookingService.Filter filter);
 
     @Select("SELECT COUNT(*) FROM booking WHERE holding_customer=#{customer}")
     int active(String customer);
@@ -21,8 +36,8 @@ interface BookingMapper {
     String activeId(String customer);
 
     @Insert("""
-        INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,deposit_amount)
-        VALUES(#{id},#{businessDayId},#{tableId},#{customerId},#{name},#{status},#{createdAt},#{payDeadline},#{depositAmount})
+        INSERT INTO booking(id,business_day_id,table_id,customer_id,name,status,created_at,pay_deadline,deposit_amount,daily_no)
+        VALUES(#{id},#{businessDayId},#{tableId},#{customerId},#{name},#{status},#{createdAt},#{payDeadline},#{depositAmount},#{dailyNo})
         """)
     void create(Booking booking);
 

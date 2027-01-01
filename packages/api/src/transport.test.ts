@@ -1,3 +1,4 @@
+import { dailyNumber } from './models'
 import { describe, expect, it } from 'vitest'
 import { createApi, tableName, type Envelope, type Request, type Session } from './index'
 
@@ -104,7 +105,7 @@ describe('staff session operations', () => {
   it('uses the consumption ID, explicit switches and retry keys', async () => {
     const { api, requests } = harness(() => response('OK'))
     const key = '11111111-2222-4333-8444-555555555555'
-    const offer = { name: '一小时', channel: 'MEITUAN' as const, minutes: 60, faceAmount: '30.00' }
+    const offer = { applicableType: '星牌斯诺克', name: '一小时', channel: 'MEITUAN' as const, minutes: 60, faceAmount: '30.00' }
     await api.staff.packages()
     await api.staff.allPackages()
     await api.staff.createPackage(offer)
@@ -139,4 +140,32 @@ it('isolates appeal routes by role and sends explicit day, filters and retry key
   ])
   expect(requests[3].method).toBe('PATCH')
   expect(requests[3].headers['Idempotency-Key']).toBe(key)
+})
+
+it('keeps phone searches in a POST body and supplies expected IDs for counter operations', async () => {
+  const {api,requests} = harness(() => response('OK'))
+  const search = {status:'CURRENT',phone:'1234',period:'2026-12',page:1,size:8}
+  await api.staff.searchBookings(search)
+  await api.staff.maintenance('MJ',true)
+  await api.staff.voidSession('order','2','错台')
+  await api.admin.hourlyRate('1','40.00')
+  expect(requests.map(r=>[r.method,r.path,r.body])).toEqual([
+    ['POST','/api/v1/staff/reservations/search',search],
+    ['PATCH','/api/v1/staff/tables/MJ/maintenance',{paused:true}],
+    ['POST','/api/v1/staff/consumptions/order/void',{tableId:'2',reason:'错台'}],
+    ['PUT','/api/v1/admin/tables/1/hourly-rate',{amount:'40.00'}],
+  ])
+})
+
+it('formats permanent daily numbers without truncation or guessing missing values', () => {
+  expect([1, 9, 120, 999, 1000, null].map(dailyNumber)).toEqual(['001','009','120','999','1000','—'])
+})
+it('uses the same business day for purchases and deposits', async () => {
+  const {api,requests} = harness(() => response('OK'))
+  await api.staff.days()
+  await api.staff.orders({businessDayId:'d1'})
+  await api.staff.bookings({businessDayId:'d1'})
+  expect(requests.map(r=>r.path)).toEqual([
+    '/api/v1/staff/business-days','/api/v1/staff/consumptions?businessDayId=d1','/api/v1/staff/reservations?businessDayId=d1',
+  ])
 })

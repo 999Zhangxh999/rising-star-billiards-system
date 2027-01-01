@@ -1,7 +1,8 @@
 import {Alert,Button,Drawer,Input,Popconfirm,Select,Space,Table} from 'antd'
 import {useState} from 'react'
 import {useQuery} from '@tanstack/react-query'
-import {tableName,type AppealStatus,type AppealDecision} from '@star/api'
+import { BusinessDate } from './BusinessDate'
+import {dailyNumber,tableName,type AppealStatus,type AppealDecision} from '@star/api'
 import {api} from '../api/client'
 import {refundLabel} from '../counter'
 import type {Access} from './Operations'
@@ -26,21 +27,21 @@ export function Appeals({run,writable}:Access){
  }
  return <section className="panel ledger">
  <Space wrap>
- <Input.Search placeholder="原营业日 ID，留空跨日" allowClear onSearch={v=>{setDay(v.trim());setPage(1)}}/>
+ <BusinessDate all value={day} onChange={v=>{setDay(v);setPage(1)}}/>
  <Select style={{width:140}} allowClear placeholder="全部状态" value={status}
  options={Object.entries(labels).map(([value,label])=>({value,label}))} onChange={v=>{setStatus(v);setPage(1)}}/>
- <span>{day||'跨营业日查询'} · 处理须在岗</span></Space>
+ <span>处理申诉须在岗</span></Space>
  {list.error && <Alert type="error" message={list.error.message}/>}
  <Table rowKey="appealId" scroll={{x:960}} loading={list.isPending} dataSource={list.data?.items}
  pagination={{current:page,pageSize:20,total:list.data?.total,showSizeChanger:false,onChange:setPage}}
- columns={[{title:'申诉单',dataIndex:'appealId'},{title:'原营业日 ID',dataIndex:'businessDayId'},
+ columns={[{title:'预约单号',render:(_,r)=>dailyNumber(r.dailyNo)},{title:'原营业日',dataIndex:'businessDate'},
  {title:'球台',render:(_,r)=>tableName(r.tableCode)},{title:'申诉原因',render:(_,r)=>reasons[r.reason]},
  {title:'押金（元）',dataIndex:'depositAmount'},{title:'处理',render:(_,r)=>labels[r.status]},
  {title:'退款',render:(_,r)=>refundLabel(r.refundStatus)},
  {title:'操作',render:(_,r)=><Button onClick={()=>{select(r.appealId);setNote('')}}>核对详情</Button>}]}/>
  <Drawer width={460} title="押金申诉" open={!!id} onClose={()=>select('')}>
  {detail.error && <Alert type="error" message={detail.error.message}/>}
- {a && <><p>申诉单 {a.appealId}</p><p>预约单 {a.bookingId}</p><p>原营业日 ID {a.businessDayId}</p>
+ {a && <><p>预约单 {dailyNumber(a.dailyNo)}</p><p>原营业日 {a.businessDate}</p>
  <p>{tableName(a.tableCode)} · 尾号 {a.phoneLast4} · ¥{a.depositAmount}</p>
  <h3>{reasons[a.reason]} · {labels[a.status]}</h3><p>{a.description||'未填写说明'}</p>
  <p>{refundLabel(a.refundStatus)} · 仅退款成功后冲减原营业日</p>

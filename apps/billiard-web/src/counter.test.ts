@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Booking, Table } from '@star/api'
-import { allPages, canArrive, clockLabel, money, plotCode, refundLabel } from './counter'
+import type { Booking, Table, Order, Transfer } from '@star/api'
+import { allPages, estimate, canArrive, clockLabel, money, plotCode, refundLabel } from './counter'
 
 describe('counter business helpers', () => {
   it('retains zero and exact decimal amounts without floating point', () => {
@@ -37,4 +37,13 @@ describe('counter business helpers', () => {
   it('reads all pages when searching by a locally gated field', async () => {
     expect(await allPages(async page => ({ page, size: 1, total: 3, items: [page] }))).toEqual([1, 2, 3])
   })
+})
+
+it('estimates the entire session using the captured unit price of each leg', () => {
+  const order = {id:'order',startedAt:'2026-01-01T10:00:00+08:00',hourlyRate:'30.00'} as Order
+  const move = {orderId:'order',movedAt:'2026-01-01T10:30:00+08:00',fromRate:'40.00'} as Transfer
+  const end = Date.parse('2026-01-01T11:30:00+08:00')
+  expect(estimate(order,[move],end)).toBe('50.00')
+  expect(estimate(order,[{...move,fromRate:null}],end)).toBeNull()
+  expect(estimate({...order,hourlyRate:null},[move],end)).toBeNull()
 })

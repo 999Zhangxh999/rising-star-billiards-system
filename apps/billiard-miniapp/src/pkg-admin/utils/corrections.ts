@@ -79,6 +79,9 @@ export function buildCorrectionInput(
   if (!amount || !/^\d{1,6}(?:\.\d{1,2})?$/.test(amount)) {
     return { error: '金额应为 0 至 999999.99，最多两位小数' }
   }
+  if (field==='depositRevenue' && (!row.needsRevenueCorrection || amount!=='0.00')) {
+    return {error:'仅已退款但尚未冲减的押金可以更正为零'}
+  }
   const reason = reasonText.trim()
   if (!reason || reason.length > 200) return { error: '请填写更正原因（最多 200 字）' }
   if (amount === option.expected) return { error: '新旧金额相同，无需更正' }

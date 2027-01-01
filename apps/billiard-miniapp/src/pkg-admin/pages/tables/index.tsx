@@ -136,7 +136,7 @@ export default function Tables() {
       </View>
       <View className='adm-map-note'>矢量绘制经理原稿平面布置图，球台状态、选中高亮与用台时长实时联动；点选球台查看明细</View>
       {selected && <View className='adm-map-detail'>
-        <Text className='adm-map-detail-title'>{tableName(selected.code)} · {tableMapAppearance(selected.status).label}</Text>
+        <Text className='adm-map-detail-title'>{tableName(selected.code)} · {selected.maintenance?'维修暂停':tableMapAppearance(selected.status).label}</Text>
         <Text className='adm-map-detail-meta'>{selected.code === MAHJONG_ROOM ? '' : selected.type + ' · '}用台时长 {formatDuration(seconds[selected.id] ?? 0)}</Text>
         {selected.reservationPaused && <Text className='adm-map-detail-paused'>线上预约已暂停</Text>}
       </View>}
@@ -149,7 +149,7 @@ export default function Tables() {
         onClick={() => setSelectedId(table.id)}>
         <View className='adm-table-top'>
           <Text className='adm-table-code'>{tableName(table.code)}</Text>
-          <StatusTag text={tableStatusLabel(table.status)} tone={toneOf(table.status)} />
+          <StatusTag text={table.maintenance?'维修暂停':tableStatusLabel(table.status)} tone={toneOf(table.status)} />
         </View>
         {table.code !== MAHJONG_ROOM && <View className='adm-table-type'>{table.type}</View>}
         <View className='adm-table-meta'>

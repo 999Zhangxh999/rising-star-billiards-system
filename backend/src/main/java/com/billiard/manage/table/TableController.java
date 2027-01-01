@@ -50,6 +50,22 @@ class TableController {
         });
     }
 
+    record Maintenance(Boolean paused) {}
+
+    @PatchMapping("/staff/tables/{id}/maintenance")
+    Api<?> maintenance(Principal actor, @PathVariable String id, @RequestBody Maintenance input) {
+        return store.write(actor.getName(), input, () -> {
+            days.requireDuty(actor.getName());
+            BusinessError.validate(input.paused != null, "INVALID_STATE", "请指定维修状态");
+            return tables.maintenance(actor.getName(), id, input.paused);
+        });
+    }
+
+    @PutMapping("/admin/tables/{id}/hourly-rate")
+    Api<?> hourlyRate(Principal actor, @PathVariable String id, @RequestBody Deposit input) {
+        return store.write(actor.getName(), input, () -> tables.price(actor.getName(), id, input.amount));
+    }
+
     @PostMapping("/admin/tables")
     Api<?> add(Principal actor, @RequestBody TableService.Edit input) {
         return edit(actor, null, input);

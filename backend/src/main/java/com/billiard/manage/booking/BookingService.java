@@ -27,7 +27,7 @@ public class BookingService {
                          LocalDateTime createdAt, LocalDateTime paidAt, LocalDateTime payDeadline,
                          LocalDateTime expiresAt, LocalDateTime timedOutAt, String refundOrderNo,
                          String refundStatus, LocalDateTime serverTime, boolean mockPay,
-                         LocalDateTime cancelledAt, LocalDateTime fulfilledAt, String conflictReason) {}
+                         LocalDateTime cancelledAt, LocalDateTime fulfilledAt, String conflictReason, int dailyNo) {}
     public record Arrival(String bookingId, Booking.Status status, String consumptionOrderId,
                           String refundStatus) {}
     private static final DateTimeFormatter HHMM = DateTimeFormatter.ofPattern("HH:mm");
@@ -80,7 +80,7 @@ public class BookingService {
                 showMasked ? phone.substring(0, 3) + "****" + last : null, b.status(), b.depositAmount(),
                 staff ? b.depositRevenue() : null, staff ? null : p.paymentNo(), b.createdAt(), p.paidAt(),
                 b.payDeadline(), b.expiresAt(), b.timedOutAt(), p.refundOrderNo(), p.refundStatus(), store.now(), true,
-                b.cancelledAt(), b.fulfilledAt(), b.conflictReason());
+                b.cancelledAt(), b.fulfilledAt(), b.conflictReason(), b.dailyNo());
     }
 
     public boolean refunded(String id) {
@@ -100,6 +100,37 @@ public class BookingService {
                 : b.status() == status).toList();
         var slice = Page.of(rows, page, size);
         return new Page<>(slice.items().stream().map(b -> view(b, true, showMasked)).toList(), slice.total(), page, size);
+    }
+
+    public record Search(String period, String phone, String tableId, String status, int page, int size) {}
+    record Filter(LocalDateTime fromTime, LocalDateTime untilTime, String phone, String tableId,
+                  String status, int size, long offset) {}
+
+    public Page<Detail> search(String actor, Search request) {
+        days.requireDuty(actor);
+        expire();
+        validate(request.page > 0 && request.size > 0 && request.size <= 100, "INVALID_PAGE", "分页参数有误");
+        String phone = request.phone == null || request.phone.isBlank() ? null : request.phone.trim();
+        validate(phone == null || phone.matches("[0-9]{1,11}"), "PHONE_INVALID", "请输入手机号或尾号");
+        var status = request.status == null ? "CURRENT" : request.status;
+        validate("CURRENT".equals(status) || "ALL".equals(status)
+                || java.util.Arrays.stream(Booking.Status.values()).anyMatch(s -> s.name().equals(status)),
+                "STATUS_INVALID", "请选择预约状态");
+        LocalDateTime from = null;
+        LocalDateTime until = null;
+        if (request.period != null && !request.period.isBlank()) {
+            boolean month = request.period.length() == 7;
+            try {
+                from = LocalDate.parse(month ? request.period + "-01" : request.period).atStartOfDay();
+                until = month ? from.plusMonths(1) : from.plusDays(1);
+            } catch (java.time.DateTimeException e) {
+                throw new BusinessError(422, "PERIOD_INVALID", "请输入年月或日期");
+            }
+        }
+        var filter = new Filter(from, until, phone, request.tableId, status, request.size,
+                (long) (request.page - 1) * request.size);
+        var rows = mapper.search(filter).stream().map(b -> view(b, true)).toList();
+        return new Page<>(rows, mapper.count(filter), request.page, request.size);
     }
 
     public String phone(String staff, String id) {
@@ -122,7 +153,7 @@ public class BookingService {
         var day = days.current();
         check(day != null && day.accepts(now), "BUSINESS_DAY_NOT_OPEN", "门店未营业，暂不可预约");
         var table = tables.resolve(key);
-        check(table.enabled(), "TABLE_NOT_AVAILABLE", "该球台暂不开放");
+        check(table.enabled() && !table.maintenance(), "TABLE_NOT_AVAILABLE", "该球台暂不开放");
         check(!table.reservationPaused(), "TABLE_RESERVATION_PAUSED", "该球台暂停预约");
         if (table.kind() != null) {
             throw new BusinessError(409, "TABLE_NOT_AVAILABLE",
@@ -135,7 +166,7 @@ public class BookingService {
         String contact = name == null || name.trim().isEmpty() ? me.nickname() : name.trim();
         validate(contact.length() <= 64, "NAME_INVALID", "微信名最多 64 个字");
         var b = new Booking(Store.id(), day.id(), table.id(), customer, contact, WAIT_PAY, now,
-                day.cap(now.plusMinutes(PAY_MINUTES)), null, null, store.deposit(), null, null, null, null);
+                day.cap(now.plusMinutes(PAY_MINUTES)), null, null, store.deposit(), null, null, null, null, store.nextBookingNo(day.id()));
         tables.take(table.id(), "BOOKING", b.id());
         mapper.create(b);
         payments.create(b.id(), b.depositAmount());
@@ -346,8 +377,11 @@ public class BookingService {
 
     private void validateRevenue(Booking b, BigDecimal amount) {
         validate(amount.compareTo(b.depositAmount()) <= 0, "AMOUNT_INVALID", "不能超过押金金额");
-        validate(amount.signum() == 0 || payments.find(b.id()).refundStatus() == null,
-                "DEPOSIT_REFUNDED", "已退款请更正为零");
+        if (refunded(b.id())) {
+            validate(amount.signum() == 0, "DEPOSIT_REFUNDED", "已退款请更正为零");
+        } else {
+            validate(amount.compareTo(b.depositAmount()) == 0, "FULL_DEPOSIT_REQUIRED", "退款到账前须保留原押金全额");
+        }
     }
 
     private Booking current(String staff, String id) {

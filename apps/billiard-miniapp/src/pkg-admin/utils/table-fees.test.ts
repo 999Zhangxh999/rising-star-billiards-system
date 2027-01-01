@@ -69,3 +69,13 @@ describe('单台台费按平台显示价与常规消费分列', () => {
     expect(sumTableFees(rows)).toBe('146.00')
   })
 })
+
+it('换台使用服务端分摊结果，不能把整单金额重复算给最后一张台', () => {
+  const [fee] = buildTableFeeRows([row({})], [{
+    key:'1', seconds:600, orderCount:1, faceAmount:'22.00', regularActual:'0.00',
+    groupActual:'15.00', actualAmount:'15.00', unconfirmedGroupCount:0,
+  }],tables)
+  expect(fee.tableFeeAmount).toBe('22.00')
+  expect(fee.groupActualAmount).toBe('15.00')
+  expect(fee.actualAmount).toBe('15.00')
+})

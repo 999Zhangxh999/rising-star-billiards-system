@@ -169,7 +169,7 @@ public class PortalService {
         if (row == null) return null;
         int remaining = remainingSeconds("WAIT_PAY".equals(row.status()) ? row.payDeadline() : row.expiresAt(), t);
         var type = PortalPolicy.tableType(row.tableType());
-        return map("status", row.status(), "payDeadline", row.payDeadline(), "bookingId", row.id(), "ticketNo", ticketNo(row), "tableId", row.tableId(),
+        return map("status", row.status(), "payDeadline", row.payDeadline(), "bookingId", row.id(), "dailyNo", row.dailyNo(), "ticketNo", ticketNo(row), "tableId", row.tableId(),
                 "tableCode", row.tableCode(), "typeCode", type.code(), "typeLabel", type.label(), "ballKind", type.ballKind(),
                 "expiresAt", row.expiresAt(), "arriveBy", hhmm(row.expiresAt()),
                 "remainingSeconds", remaining, "remainingLabel", durationLabel(remaining),
@@ -344,7 +344,7 @@ public class PortalService {
         String phone = row.phone() == null ? "" : row.phone();
         List<String> reasons = availableAppealReasons(row, t, hasOpenAppeal);
         return map(
-                "bookingId", row.id(), "ticketNo", ticketNo, "businessDayId", row.businessDayId(),
+                "bookingId", row.id(), "dailyNo", row.dailyNo(), "ticketNo", ticketNo, "businessDayId", row.businessDayId(),
                 "maskedPhone", null, "depositRevenue", null, "refundOrderNo", row.refundId(), "mockPay", true,
                 "businessDate", row.businessDate(), "dateLabel", dateLabel(row.businessDate()),
                 "tableId", row.tableId(), "tableCode", row.tableCode(),

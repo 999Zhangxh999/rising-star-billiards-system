@@ -58,6 +58,7 @@ body {
 .tcard .cardBg { position: absolute; left: 0; top: 0; filter: drop-shadow(0 6px 9px rgba(0, 0, 0, .28)); }
 .tcard .divider { position: absolute; left: 239px; top: 12px; bottom: 22px; border-left: 1.5px dashed #d8cfb4; }
 .tcard .tc-code { position: absolute; left: 21px; top: 24px; font-size: 22px; line-height: 1; font-weight: 600; color: #16382a; letter-spacing: .3px; white-space: nowrap; }
+.tcard .tc-number { position: absolute; left: 21px; top: 56px; font-size: 13px; line-height: 1; color: #385741; font-variant-numeric: tabular-nums; }
 .tcard .tc-type { position: absolute; left: 115px; top: 32px; font-size: 14px; line-height: 1; color: #5c6757; white-space: nowrap; }
 .tcard .tc-status-text { position: absolute; left: 270px; top: 48px; font-size: 15px; line-height: 1; color: #1f5f43; font-weight: 500; white-space: nowrap; }
 .tcard .tc-date { position: absolute; left: 21px; top: 83px; font-size: 13px; line-height: 1; color: #5c6757; white-space: nowrap; }
@@ -86,7 +87,7 @@ body {
 
 /* 首页：白球 / 球杆 */
 .ballSprite { position: absolute; display: block; pointer-events: none; will-change: transform; backface-visibility: hidden; }
-.cueStick { position: absolute; transform-origin: 50% 50%; pointer-events: none; will-change: transform;
+.cueStick { position: absolute; transform-origin: right center; pointer-events: none; will-change: transform;
   clip-path: polygon(0 3%, 100% 37%, 100% 63%, 0 97%);
   background: linear-gradient(90deg, #2a170d 0%, #4d2e19 1.8%, #7d5028 4.2%, #b07c40 7.5%, #d3a566 13%,
     #e6c48d 32%, #f2dcb1 52%, #e8c891 70%, #f5e8cf 85%, #fcf7e8 89.6%, #e8e2d4 90.6%,
@@ -95,7 +96,7 @@ body {
 .cueStick::after { content: ''; position: absolute; left: 0; top: 0; right: 0; bottom: 0;
   background: linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, 0) 32%,
     rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, .26) 100%); }
-.hitFlash { position: absolute; border-radius: 50%; pointer-events: none;
+.hitFlash { position: absolute; opacity: 0; border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, rgba(255, 255, 255, .95) 0%, rgba(255, 250, 230, .55) 35%, rgba(255, 250, 230, 0) 70%); }
 
 /* 验券撕票动效 */

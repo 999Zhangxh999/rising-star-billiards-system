@@ -1,4 +1,4 @@
-import type { Booking, Page, Table } from '@star/api'
+import type { Booking, Page, Table, Order, Transfer } from '@star/api'
 
 export const tableLabels = {
   FREE: '空闲', RESERVED: '已预约', IN_USE_REGULAR: '常规消费', IN_USE_GROUP: '团购消费', DISABLED: '停用',
@@ -48,4 +48,18 @@ export async function allPages<T>(load: (page: number) => Promise<Page<T>>) {
 export function plotCode(code: string) {
   // The shared code can be either 1 or 01. Identity always comes from Table.id.
   return /^(?:0?[1-9]|1[01])$/.test(code) ? code.padStart(2, '0') : ''
+}
+
+/** Hourly prices are captured separately on every leg. Never guess a missing price. */
+export function estimate(order: Order, moves: Transfer[], now: number): string | null {
+  let since = Date.parse(order.startedAt)
+  let units = 0
+  const legs = moves.filter(m => m.orderId === order.id).map(m => ({end:Date.parse(m.movedAt),rate:m.fromRate}))
+  legs.push({end:now,rate:order.hourlyRate ?? null})
+  for (const {end, rate} of legs) {
+    if (rate == null || !Number.isFinite(end) || end < since) return null
+    units += Math.round(Number(rate)*100) * Math.floor((end-since)/1000)
+    since = end
+  }
+  return (Math.round(units/3600)/100).toFixed(2)
 }

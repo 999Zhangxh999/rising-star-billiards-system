@@ -41,9 +41,8 @@
   function money2(v) { return '¥' + Number(v || 0).toFixed(2); }
   function moneyInt(v) { const n = Number(v || 0); return '¥' + (Number.isInteger(n) ? String(n) : n.toFixed(2)); }
   function dateSpaced(label) { return String(label || '').replace(/^(\d+)月(\d+)日$/, '$1 月$2 日'); }
-  function todayMMDD() {
-    const d = new Date(serverNow() + 8 * 3600 * 1000);
-    return pad2(d.getUTCMonth() + 1) + pad2(d.getUTCDate());
+  function dailyNumber(value) {
+    return Number(value) > 0 ? String(value).padStart(3, '0') : '—';
   }
   function toast(msg, ms) {
     toastEl.textContent = msg;
@@ -329,15 +328,22 @@
   }
 
   /* ---------- 首页：球杆出杆击打白球（点击「立即预约 / 查看球台」或白球触发，≤0.5s 后进入选台） ---------- */
-  function cueGeo(cue) {
-    const a = cue.angle * Math.PI / 180, ux = Math.cos(a), uy = Math.sin(a);
-    return { ux, uy, mx: cue.tipX - ux * cue.len / 2, my: cue.tipY - uy * cue.len / 2 };
+  // 杆头是旋转原点。只沿杆身的局部 X 轴推杆，白球沿同一条直线出发。
+  function cueGeo(cue, ball) {
+    const dx = ball.cx - cue.tipX, dy = ball.cy - cue.tipY;
+    const distance = Math.hypot(dx, dy);
+    const rotation = 'rotate(' + Math.atan2(dy, dx) + 'rad)';
+    return {
+      stickAt: (travel) => rotation + ' translateX(' + travel + 'px)',
+      ux: dx / distance, uy: dy / distance, reach: distance - ball.r
+    };
   }
   function ensureHomeFx(el, active) {
     el = el || extraEl;
     const meta = app.homeFx; if (!meta) return null;
     const ball = Object.assign({}, active ? meta.ballActive : meta.ball);
     const cue = Object.assign({}, active ? meta.cueActive : meta.cue);
+    const aim = cueGeo(cue, ball);
     let img = el.querySelector('.ballSprite'), cueEl = el.querySelector('.cueStick');
     if (!img) {
       img = document.createElement('img'); img.className = 'ballSprite'; img.src = ball.file; img.alt = ''; img.draggable = false;
@@ -346,51 +352,47 @@
       el.appendChild(img);
     }
     if (!cueEl) {
-      const g = cueGeo(cue);
       cueEl = document.createElement('div'); cueEl.className = 'cueStick';
-      cueEl.style.left = (g.mx - cue.len / 2) + 'px'; cueEl.style.top = (g.my - cue.w / 2) + 'px';
+      cueEl.style.left = (cue.tipX - cue.len) + 'px'; cueEl.style.top = (cue.tipY - cue.w / 2) + 'px';
       cueEl.style.width = cue.len + 'px'; cueEl.style.height = cue.w + 'px';
-      cueEl.style.transform = 'rotate(' + cue.angle + 'deg)';
+      cueEl.style.transform = aim.stickAt(0);
       el.appendChild(cueEl);
     }
-    return { img, cueEl, ball, cue };
+    return { img, cueEl, ball, aim };
   }
   function playHomeStrike(active) {
     return new Promise((resolve) => {
       if (app.striking) { resolve(); return; }
       const refs = ensureHomeFx(extraEl, active); if (!refs) { resolve(); return; }
       app.striking = true;
-      const { img, cueEl, ball, cue } = refs;
-      const g = cueGeo(cue);
+      const { img, cueEl, ball, aim } = refs;
+      const { stickAt, ux, uy, reach } = aim;
       const DUR = 430, T_HIT = 0.46;
-      const reach = Math.hypot(ball.cx - cue.tipX, ball.cy - cue.tipY) - ball.r + 1.5;
-      const tr = (v) => 'translate(' + (g.ux * v).toFixed(2) + 'px, ' + (g.uy * v).toFixed(2) + 'px)';
-      const rot = 'rotate(' + cue.angle + 'deg) ';
+      const timing = { duration: DUR, easing: 'linear', fill: 'forwards' };
       cueEl.animate([
-        { transform: rot + tr(0) },
-        { transform: rot + tr(-15), offset: 0.2, easing: 'cubic-bezier(.35, 0, .85, .5)' },
-        { transform: rot + tr(reach), offset: T_HIT, easing: 'cubic-bezier(.1, .75, .3, 1)' },
-        { transform: rot + tr(reach + 13), offset: 0.56 },
-        { transform: rot + tr(reach - 14), offset: 1 }
-      ], { duration: DUR, easing: 'linear', fill: 'forwards' });
-      const dx = g.ux, dy = g.uy;
+        { transform: stickAt(0), easing: 'ease-out' },
+        { transform: stickAt(-15), offset: 0.2, easing: 'cubic-bezier(.35, 0, .85, .5)' },
+        { transform: stickAt(reach), offset: T_HIT, easing: 'cubic-bezier(.15, .65, .35, 1)' },
+        { transform: stickAt(reach + 18), offset: 0.60, easing: 'ease-in-out' },
+        { transform: stickAt(reach - 14) }
+      ], timing);
+      // 撞击前白球保持静止，之后逐渐减速，保持圆形和原有投影。
+      const travel = Math.min((390 + ball.r - ball.cx) / ux, (ball.cy + ball.r) / -uy);
+      const rest = 'translate(0px, 0px)';
       img.animate([
-        { transform: 'translate(0px, 0px) scale(1)', filter: 'blur(0px)' },
-        { transform: 'translate(0px, 0px) scale(1)', filter: 'blur(0px)', offset: T_HIT, easing: 'cubic-bezier(.5, 0, .95, .55)' },
-        { transform: 'translate(' + (dx * 26).toFixed(1) + 'px, ' + (dy * 26 - 2).toFixed(1) + 'px) scale(1.05, .95)', filter: 'blur(0px)', offset: 0.5 },
-        { transform: 'translate(' + (dx * 340).toFixed(1) + 'px, ' + (dy * 340).toFixed(1) + 'px) scale(.88)', filter: 'blur(1.4px)', offset: 1 }
-      ], { duration: DUR, easing: 'linear', fill: 'forwards' });
-      // 击球点高光
+        { transform: rest },
+        { transform: rest, offset: T_HIT, easing: 'cubic-bezier(.25, .35, .65, .85)' },
+        { transform: 'translate(' + ux * travel + 'px, ' + uy * travel + 'px)' }
+      ], timing);
       const flash = document.createElement('div'); flash.className = 'hitFlash';
-      const fx0 = ball.cx - dx * ball.r * 0.72, fy0 = ball.cy - dy * ball.r * 0.72;
+      const fx0 = ball.cx - ux * ball.r, fy0 = ball.cy - uy * ball.r;
       flash.style.left = (fx0 - 34) + 'px'; flash.style.top = (fy0 - 34) + 'px';
       flash.style.width = '68px'; flash.style.height = '68px';
       fxEl.appendChild(flash);
       flash.animate([
-        { transform: 'scale(.2)', opacity: 0 },
-        { transform: 'scale(.55)', opacity: .95, offset: 0.12 },
-        { transform: 'scale(1.7)', opacity: 0 }
-      ], { duration: 220, delay: Math.round(DUR * T_HIT) - 24, easing: 'ease-out', fill: 'both' });
+        { transform: 'scale(.45)', opacity: .85 },
+        { transform: 'scale(1.2)', opacity: 0 }
+      ], { duration: 125, delay: DUR * T_HIT, easing: 'ease-out', fill: 'forwards' });
       setTimeout(() => { app.striking = false; resolve(); }, DUR);
     });
   }
@@ -681,11 +683,10 @@
     const u = app.user;
     const tplName = u.phoneAuthorized ? 'booking_info_filled' : 'booking_info';
     let rows = await getTpl(tplName);
-    const ticketNo = `${todayMMDD()}-${t.code}`;
     const dep = Number(t.depositAmount);
     const mj = isMj(t);
     rows = rep(rows, {
-      '1228-03': ticketNo,
+      '1228-03': '待生成',
       '03 号台': mj ? { t: '麻将室', x: 123 } : tableName(t),
       '3': mj ? { t: '中', mahjong: true } : ballNo(t.code),
       '脸谱斯诺克': pdfType(t),
@@ -811,7 +812,7 @@
   function ticketTextMap(t) {
     const mj = isMj(t);
     return {
-      '1228-03': t.ticketNo,
+      '1228-03': dailyNumber(t.dailyNo),
       '03 号台': mj ? { t: '麻将室', x: 127 } : tableName(t),
       '3': mj ? { t: '中', mahjong: true } : ballNo(t.tableCode),
       '脸谱斯诺克': pdfType(t),
@@ -1050,9 +1051,13 @@
       const s = stampOf(t);
       if (s) html += `<div class="stamp sm ${s.cls}" style="left:292px;top:70px">${s.text}</div>`;
     }
+    const number = document.createElement('div');
+    number.className = 'tc-number';
+    number.textContent = '预约单 ' + dailyNumber(t.dailyNo);
     const meta = t.status === 'ACTIVE' ? `${t.arriveBy || '--:--'} 前到店` : cardMeta(t);
     html += `<div class="tc-date">${esc(dateSpaced(t.dateLabel))}</div><div class="tc-dot">·</div><div class="tc-meta">${esc(meta)}</div><div class="divider"></div>`;
     c.innerHTML = html;
+    c.appendChild(number);
     return c;
   }
   SCREENS.tickets = async function () {

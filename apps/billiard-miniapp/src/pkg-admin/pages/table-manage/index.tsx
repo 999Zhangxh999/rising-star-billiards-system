@@ -44,6 +44,30 @@ export default function TableManage() {
   const [editingId, setEditingId] = useState<string | null>(null)
   const [editForm, setEditForm] = useState({ code: '', type: '', mapX: '', mapY: '' })
 
+  const [rateId,setRateId]=useState('')
+  const [price,setPrice]=useState('')
+  async function changeRate(t: Table) {
+    if (busy) return
+    setBusy(true)
+    try {
+      const value=price.trim()
+      if (!/^[0-9]{1,6}([.][0-9]{1,2})?$/.test(value) || Number(value)<=0) {
+        Taro.showToast({title:'请输入正数，最多两位小数',icon:'none'})
+        return
+      }
+      const confirmation = await Taro.showModal({
+        title:t.type+' · ¥'+value+'/小时',
+        content:'适用于同类型所有场地。仅影响之后的开台和换入，已有计费时段保留原价。',
+      })
+      if (!confirmation.confirm) return
+      await api.admin.hourlyRate(t.id,value)
+      setRateId("")
+      await load()
+      Taro.showToast({title:'单价已更新',icon:'success'})
+    } catch (error) { Taro.showToast({title:describeError(error),icon:'none'}) }
+    finally { setBusy(false) }
+  }
+
   async function load() {
     try {
       const board = await api.admin.tables()
@@ -178,9 +202,20 @@ export default function TableManage() {
         <View className='adm-item' key={t.id}>
           <View className='adm-item-top'>
             <Text className='adm-item-code'>{t.code === MAHJONG_ROOM ? '麻将室' : tableName(t.code) + ' · ' + t.type}</Text>
-            <StatusTag text={tableStatusLabel(t.status)} tone={toneOf(t.status)} />
+            <StatusTag text={t.maintenance?'维修暂停':tableStatusLabel(t.status)} tone={toneOf(t.status)} />
           </View>
           <View className='adm-item-meta'>坐标 {t.mapX.toFixed(1)}% / {t.mapY.toFixed(1)}%</View>
+          <View className='adm-item-top'>
+            <Text>同台型时价　{t.hourlyRate?'¥'+t.hourlyRate+'/小时':'待配置'}</Text>
+            <View className='adm-mini-btn' onClick={()=>{if (!busy) {setRateId(t.id);setPrice(t.hourlyRate??'')}}}>设置单价</View>
+          </View>
+          {rateId===t.id && <View className='adm-form'>
+            <Input type='digit' className='adm-form-input' placeholder='同台型每小时单价（元）' value={price} onInput={e=>setPrice(e.detail.value)}/>
+            <View className='adm-item-actions'>
+              <Button size='mini' disabled={busy} className='adm-form-btn' onClick={()=>void changeRate(t)}>保存单价</Button>
+              <Button size='mini' disabled={busy} className='adm-form-cancel' onClick={()=>setRateId('')}>取消</Button>
+            </View>
+          </View>}
           <View className='adm-item-tags'>
             <StatusTag text={t.enabled ? '整台启用' : '整台停用'} tone={t.enabled ? 'success' : 'danger'} />
             <StatusTag text={t.reservationPaused ? '线上预约已暂停' : '线上预约正常'}
@@ -220,7 +255,7 @@ export default function TableManage() {
             </View>
           </View>}
           <View className='adm-item-note'>
-            暂停线上预约只阻止新预约，空闲台仍可现场开台，已有预约保留；整台停用同时禁止预约与开台，占用中将被拦截，重新启用保留原预约设置。
+            线上暂停保留现场开台和已有预约。整台停用及维修暂停均禁止开台，维修需由吧台解除。
           </View>
         </View>
       ))}

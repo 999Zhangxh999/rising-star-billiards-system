@@ -42,11 +42,11 @@ export function buildTableFeeRows(
   return breakdowns.map(b => {
     const rows = byTable.get(b.key) ?? []
     const groupRows = rows.filter(r => r.type === 'GROUP')
-    const regularActualAmount = fromCents(sumCents(
+    const regularActualAmount = b.regularActual ?? fromCents(sumCents(
       rows.filter(r => r.type === 'REGULAR').map(r => r.actualAmount),
     ))
-    const groupFaceAmount = fromCents(sumCents(groupRows.map(r => r.faceAmount)))
-    const groupActualAmount = fromCents(sumCents(groupRows.map(r => r.actualAmount)))
+    const groupFaceAmount = b.groupActual != null ? b.faceAmount : fromCents(sumCents(groupRows.map(r => r.faceAmount)))
+    const groupActualAmount = b.groupActual ?? fromCents(sumCents(groupRows.map(r => r.actualAmount)))
     const tableFeeAmount = fromCents(sumCents([groupFaceAmount, regularActualAmount]))
     return {
       tableId: b.key,
@@ -58,7 +58,7 @@ export function buildTableFeeRows(
       tableFeeAmount,
       groupActualAmount,
       actualAmount: b.actualAmount,
-      hasUnconfirmedGroup: groupRows.some(r => r.actualAmount == null),
+      hasUnconfirmedGroup: b.unconfirmedGroupCount != null ? b.unconfirmedGroupCount>0 : groupRows.some(r => r.actualAmount == null),
     }
   }).sort((a, b) => a.code.localeCompare(b.code))
 }

@@ -1,44 +1,53 @@
-import type { Table } from '@star/api'
-import floor from '../assets/floor.svg'
-import { plotCode, tableLabels } from '../counter'
+import { tableName, type Table, type Order } from '@star/api'
+import { clockLabel } from '../counter'
 
-// Bounds are the first rectangle inside each original SVG table-node, in its 1640×1640 viewBox.
-const bounds = {
-  MJ: [119,120,165,166], '01': [923.4, 355.4, 137.2, 252.4], '02': [609.8, 355.4, 137.2, 252.4],
-  '03': [277, 355.4, 137.2, 252.4], '04': [249.8, 726.6, 191.6, 111.6],
-  '05': [249.8, 1021, 191.6, 111.6], '06': [622.6, 726.6, 111.6, 191.6],
-  '07': [936.2, 726.6, 111.6, 191.6], '08': [1249.8, 726.6, 111.6, 191.6],
-  '09': [1249.8, 1021, 111.6, 191.6], '10': [936.2, 1021, 111.6, 191.6],
-  '11': [622.6, 1021, 111.6, 191.6],
-} as const
+const legend = [['free','空闲'],['using','使用中'],['reserved','预约保留中'],['paused','暂停使用']]
+function phase(t:Table) {
+  if (t.status === 'DISABLED') return 3
+  if (t.status === 'RESERVED' || t.pendingPayment) return 2
+  return t.status === 'FREE' ? 0 : 1
+}
 
-export function Floor({ tables, select }: { tables: Table[]; select: (id: string) => void }) {
-  const lookup = new Map<string, Table[]>()
-  for (const table of tables) {
-    const code = table.code === 'MJ' ? 'MJ' : plotCode(table.code)
-    lookup.set(code, [...(lookup.get(code) ?? []), table])
-  }
-  const mapped = new Set<string>()
-  const nodes = Object.entries(bounds).map(([code, [x, y, w, h]]) => {
-    const matches = lookup.get(code)
-    const table = matches?.length === 1 ? matches[0] : undefined
-    const state = table?.pendingPayment ? '待支付锁台' : table ? tableLabels[table.status] : '未匹配'
-    if (table) mapped.add(table.id)
-    return <button type='button' key={code} data-id={table?.id} data-state={table?.pendingPayment ? 'PENDING' : table?.status}
-      aria-label={(code === 'MJ' ? '麻将室' : code + ' 号台') + ' · ' + state} disabled={!table}
-      className='floor-target' onClick={() => table && select(table.id)}
-      style={{ left: x/16.4+'%', top: y/16.4+'%', width: w/16.4+'%', height: h/16.4+'%' }}>
-      <span>{state}{table?.reservationPaused && <i>暂停预约</i>}</span>
+export function Floor({tables,select,orders,now}:{
+  tables:Table[]; select:(id:string)=>void; orders:Order[]; now:number
+}) {
+  const placed:{x:number;y:number}[]=[]
+  const extra:Table[]=[]
+  function tile(t:Table,position?:{x:number;y:number}) {
+    const [tone,title]=legend[phase(t)]
+    const status=t.pendingPayment?'待支付':!t.enabled?'已停用':title
+    const o=orders.find(order=>order.id===t.refId && order.status==='IN_USE' && order.tableId===t.id)
+    const time=o && Number.isFinite(now) && (o.plannedEndAt
+      ? '剩 '+clockLabel(Math.ceil((Date.parse(o.plannedEndAt)-now)/1000))
+      : clockLabel((now-Date.parse(o.startedAt))/1000))
+    const mj=t.code==='MJ'
+    const vertical=!mj && !/^0?[45]$/.test(t.code)
+    return <button key={t.id} className={'station '+tone+(mj?' mj':vertical?' vertical':' horizontal')} data-code={t.code}
+      aria-label={tableName(t.code)+' '+status} onClick={()=>select(t.id)}
+      style={position?{left:position.x+'%',top:position.y+'%'}:undefined}>
+      <span className="felt"><span>{mj?'🀄':t.code}</span></span>
+      <span className="unit"><b>{mj?'麻将室':tableName(t.code)}{t.reservationPaused && <i title="线上预约已暂停">线下</i>}</b>
+        <em>{status}</em>{time && <small>{time}</small>}
+      </span>
     </button>
-  })
-  const extra = tables.filter(t => !mapped.has(t.id))
-  return <section className='panel map-panel'>
-    <div className='panel-head'><div><h2>球房平面图</h2><p>选择球台查看详情 · 示意图</p></div><strong>{tables.length} 张台</strong></div>
-    <div className='legend'>{Object.entries(tableLabels).map(([key, value]) =>
-      <span key={key} data-state={key}>{value}</span>)}<span data-state='PENDING'>待支付锁台</span><span className='paused-key'>暂停预约</span></div>
-    <div className='floor'><img src={floor} alt='球房入口、通道、吧台和 01 到 11 号球台平面示意' />{nodes}</div>
-    {!!extra.length && <div className='extra-tables'><h3>未匹配图纸位置</h3>
-      {extra.map(t => <button key={t.id} type='button' data-id={t.id} onClick={() => select(t.id)}>
-        {t.code} · {t.type} · {tableLabels[t.status]}</button>)}</div>}
+  }
+  return <section className="plan">
+    <div className="legend">{legend.map(([tone,label],i)=>
+      <div key={tone} className={tone}><i/>{label}<b>{tables.filter(t=>phase(t)===i).length}</b></div>)}</div>
+    <div className="room">
+      <div className="bar">吧 台</div><div className="door">入口　←</div>
+      {tables.map(t=>{
+        const x=t.code==='MJ'?Number(t.mapX):Math.max(12,Math.min(88,12+(Number(t.mapX)-21)*1.3))
+        const y=Math.max(11,Math.min(88,11+(Number(t.mapY)-12.49)*1.39))
+        // Keep a second control accessible if custom positions overlap the room or each other.
+        if ((x>50&&y<20)||(x>78&&y<43)||placed.some(p=>Math.abs(p.x-x)<21 && Math.abs(p.y-y)<18)) {
+          extra.push(t)
+          return null
+        }
+        placed.push({x,y})
+        return tile(t,{x,y})
+      })}
+    </div>
+    {!!extra.length && <div className="overflow-stations">{extra.map(t=>tile(t))}</div>}
   </section>
 }

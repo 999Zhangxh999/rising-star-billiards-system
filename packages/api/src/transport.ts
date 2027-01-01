@@ -57,7 +57,7 @@ export function client(transport: Transport) {
     if (token) headers.Authorization = 'Bearer ' + token
     const response = await transport.send({ method, path: '/api/v1' + path, body, headers })
     if (response.code === 'OK') return response.data as T
-    if (retry && !path.startsWith('/auth/') && token &&
+    if (retry && (!path.startsWith('/auth/') || path === '/auth/me' || path === '/auth/ws-ticket') && token &&
         ['AUTH_TOKEN_EXPIRED', 'AUTH_TOKEN_INVALID'].includes(response.code)) {
       if (token === transport.load()?.accessToken) await refresh()
       return call<T>(path, method, body, key, false)
