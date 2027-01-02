@@ -92,6 +92,7 @@ class SwaggerDocs {
             entry("voidSession", "撤销误开台 / Void active session"),
             entry("maintenance", "设置维修状态 / Toggle maintenance"),
             entry("hourlyRate", "设置同类场地每小时价格 / Set type rate"),
+            entry("liveOrders", "查询所有在用消费单及换台记录（含跨日） / Live orders and transfers"),
             entry("transfers", "查询换台记录 / List transfers"),
             entry("searchBookings", "按日期、手机号与场地查预约 / Search reservations"),
             entry("transfer", "消费中换台 / Transfer session"),

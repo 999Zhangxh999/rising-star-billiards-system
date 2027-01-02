@@ -78,6 +78,7 @@ export function createApi(transport: Transport) {
       maintenance: (id: string, paused: boolean) => call<unknown>('/staff/tables/' + id + '/maintenance', 'PATCH', { paused }),
       searchBookings: (body: { period?: string; phone?: string; tableId?: string; status: string; page: number; size: number }) =>
         post<Page<Booking>>('/staff/reservations/search', body),
+      liveOrders: () => call<{orders: Order[]; transfers: Transfer[]}>('/staff/consumptions/live'),
       transfers: () => call<Transfer[]>('/staff/transfers'),
       voidSession: (id: string, tableId: string, reason: string, key?: string) =>
         call<Order>('/staff/consumptions/' + id + '/void', 'POST', { tableId, reason }, key),

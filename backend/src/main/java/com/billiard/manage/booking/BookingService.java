@@ -144,8 +144,9 @@ public class BookingService {
         validate(!key.isEmpty(), "TABLE_REQUIRED", "请选择球台");
         validate(me.phoneAuthorized() && me.phone() != null && !me.phone().isEmpty(),
                 "PHONE_NOT_AUTHORIZED", "请先授权微信手机号");
-        var day = days.current();
-        check(days.accepting(day, now), "BUSINESS_DAY_NOT_OPEN", "门店未营业，暂不可预约");
+        var day = days.rollover();
+        var availability = days.availability(day, now);
+        check(availability.accepting(), "BUSINESS_DAY_NOT_OPEN", availability.bookingHint());
         var table = tables.resolve(key);
         check(table.enabled() && !table.maintenance(), "TABLE_NOT_AVAILABLE", "该球台暂不开放");
         check(!table.reservationPaused(), "TABLE_RESERVATION_PAUSED", "该球台暂停预约");
@@ -190,7 +191,7 @@ public class BookingService {
 
         String reason = null;
         if (b.status() == PAY_CLOSED || !paid.isBefore(b.payDeadline())) reason = "PAY_TIMEOUT";
-        else if (day == null || current == null || !day.id().equals(current.id()) || !day.accepts(store.now())) reason = "STORE_CLOSED";
+        else if (day == null || current == null || !day.id().equals(current.id()) || !days.accepting(day, store.now())) reason = "STORE_CLOSED";
         else if (!b.id().equals(table.refId()) || !"BOOKING".equals(table.kind())) reason = "BOOKING".equals(table.kind()) ? "TABLE_RESERVED" : "TABLE_IN_USE";
         else if (table.reservationPaused()) reason = "TABLE_PAUSED";
         else if (!table.enabled()) reason = "TABLE_CLOSED";
@@ -380,7 +381,7 @@ public class BookingService {
 
     private Booking current(String staff, String id) {
         var b = find(id);
-        check(days.requireDuty(staff).id().equals(b.businessDayId()), "BUSINESS_DAY_CLOSED", "仅限原营业日");
+        check(days.requireDutyForWrite(staff).id().equals(b.businessDayId()), "BUSINESS_DAY_CLOSED", "仅限原营业日");
         return b;
     }
 

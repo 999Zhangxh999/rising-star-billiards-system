@@ -72,7 +72,7 @@ WAIT_PAY ──支付成功且全部校验通过──▶ ACTIVE ──到店验
 - **支付成功** `BookingService.paymentSuccess`：
   1. `expire()` 先把到期单落状态；支付单不存在或不属于当前顾客 → 404 `PAYMENT_NOT_FOUND`；已非 `WAIT_PAY/PAY_CLOSED` 直接返回现状（幂等，不重复退款）。
   2. `payments.confirm` 写 `payment_order.SUCCESS + paid_at`（模拟网关，时间取服务端时钟）。
-  3. 依次判定冲突原因：`PAY_CLOSED` 或 `paidAt >= payDeadline` → `PAY_TIMEOUT`；营业日非当前/已收班 → `STORE_CLOSED`；失去本单占用 → `TABLE_RESERVED`（预约占用）/`TABLE_IN_USE`（现场开台）；`reservationPaused` → `TABLE_PAUSED`；停用 → `TABLE_CLOSED`。
+  3. 依次判定冲突原因：`PAY_CLOSED` 或 `paidAt >= payDeadline` → `PAY_TIMEOUT`；营业日非当前、已收班、吧台离线或预约窗口已关闭 → `STORE_CLOSED`；失去本单占用 → `TABLE_RESERVED`（预约占用）/`TABLE_IN_USE`（现场开台）；`reservationPaused` → `TABLE_PAUSED`；停用 → `TABLE_CLOSED`。
   4. 冲突：`payConflict(id, reason)` 条件更新 → `payments.refund(id, "PAY_CONFLICT", "system")` → 审计 `PAY_CONFLICT`。
   5. 成立：`expiresAt = day.cap(paidAt + 30min)` → 沿用原锁 → `activate(id, expiresAt)` 条件更新 → 审计 `BOOKING_ACTIVE` → 发布 `Created` 事件（既有站内通知）。
 - **并发**：`Store.write` 先 `SELECT ... FOR UPDATE` 锁 `store_config` 单店行，支付、取消、验券、申诉全部串行；`booking.holding_customer、active_customer、active_table` 生成列唯一、`table_occupancy` 主键、`refund_order.booking_id` 唯一三重兜底。

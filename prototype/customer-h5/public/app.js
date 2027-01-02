@@ -400,6 +400,12 @@
   /* ================================================================== 屏幕实现 */
   const SCREENS = {};
 
+  function bookingNotice(message) {
+    const dialog = document.getElementById('bookingNotice');
+    dialog.querySelector('p').textContent = message || '商家暂未开放线上预约，请稍后再试。';
+    if (!dialog.open) dialog.showModal();
+  }
+
   /* ---------- 首页 ---------- */
   SCREENS.home = async function () {
     resetStage();
@@ -411,6 +417,13 @@
     const strikeGo = async (ev) => {
       if (ev) { ev.preventDefault(); ev.stopPropagation(); }
       if (app.striking) return;
+      if (!a) {
+        // The page can stay open through midnight, shift change or a counter disconnect.
+        const latest = await api('GET', '/customer/home');
+        if (app.route !== 'home') return;
+        if (latest.active) return refresh();
+        if (!latest.store.accepting) return bookingNotice(latest.store.bookingHint);
+      }
       await playHomeStrike(!!a);
       await go('map');
     };
@@ -666,8 +679,12 @@
       }
       if (e.code === 'USER_HAS_ACTIVE_BOOKING') { await go('blocked'); return; }
       if (e.code === 'PHONE_NOT_AUTHORIZED') { await go('booking', { tableId: table.code, table }); return; }
-      if (e.code === 'TABLE_NOT_AVAILABLE' || e.code === 'TABLE_RESERVATION_PAUSED' || e.code === 'BUSINESS_DAY_NOT_OPEN') {
-        await go('tip', { kind: e.code === 'TABLE_RESERVATION_PAUSED' ? 'paused' : (e.code === 'TABLE_NOT_AVAILABLE' ? 'occupied' : 'closed') });
+      if (e.code === 'BUSINESS_DAY_NOT_OPEN') {
+        await goHome();
+        return bookingNotice(e.message);
+      }
+      if (e.code === 'TABLE_NOT_AVAILABLE' || e.code === 'TABLE_RESERVATION_PAUSED') {
+        await go('tip', { kind: e.code === 'TABLE_RESERVATION_PAUSED' ? 'paused' : 'occupied' });
         return;
       }
       throw e;

@@ -2,6 +2,8 @@ package com.billiard.manage.job;
 
 import com.billiard.manage.booking.BookingService;
 import com.billiard.manage.common.Store;
+import com.billiard.manage.businessday.DayService;
+import com.billiard.manage.notification.StaffSocket;
 import com.billiard.manage.consumption.OrderService;
 import com.billiard.manage.payment.RefundWorker;
 import java.time.Duration;
@@ -15,13 +17,17 @@ import org.springframework.stereotype.Component;
 @Profile("!test")
 class ExpiryJob implements HealthIndicator {
     private final Store store;
+    private final DayService days;
+    private final StaffSocket counter;
     private final BookingService bookings;
     private final OrderService orders;
     private final RefundWorker refunds;
     private volatile long lastExpiry = System.nanoTime();
     private volatile long lastRefund = System.nanoTime();
 
-    ExpiryJob(Store store, BookingService bookings, OrderService orders, RefundWorker refunds) {
+    ExpiryJob(Store store, BookingService bookings, OrderService orders, RefundWorker refunds, DayService days, StaffSocket counter) {
+        this.days = days;
+        this.counter = counter;
         this.store = store;
         this.bookings = bookings;
         this.orders = orders;
@@ -39,9 +45,16 @@ class ExpiryJob implements HealthIndicator {
         refunds.auditDeposits();
     }
 
+    @Scheduled(fixedDelay = 10000)
+    void heartbeat() {
+        counter.heartbeat();
+    }
+
+    @Scheduled(cron = "0 0 10 * * *", zone = "Asia/Shanghai")
     @Scheduled(fixedDelay = 5000)
     void tick() {
         store.maintenance(() -> {
+            days.rollover();
             bookings.expire();
             orders.expire();
         });

@@ -127,6 +127,10 @@ export default function Tables() {
   const select=(t:MapTable)=>{
     if (busy) return
     if (board?.myActive || live(ticket)) {go(0);return}
+    if (board && !board.accepting) {
+      void Taro.showModal({title:'暂不可预约',content:board.store.bookingHint,showCancel:false,confirmText:'我知道了'})
+      return
+    }
     focus.current=undefined;setTicket(undefined);setSelected(t.id)
   }
   return <View className="guest">
@@ -179,6 +183,7 @@ export default function Tables() {
           <Text>{board.tables.filter(t=>t.canReserve).length} 处可预约</Text>
           <Text>共 {board.tables.length} 处场地</Text>
         </View>
+        {!board.accepting && <View className="note">{board.store.bookingHint}</View>}
         <Plan tables={board.tables} select={select} selected={selected}/>
         <View className="guest-key"><Text>● 可预约</Text><Text className="guest-busy">● 已占用</Text><Text className="guest-pause">● 暂停中</Text></View>
         {selectedTable && <View className="surface">

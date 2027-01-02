@@ -17,7 +17,24 @@ import org.springframework.web.util.UriComponentsBuilder;
 @Configuration
 @EnableWebSocket
 public class StaffSocket extends TextWebSocketHandler implements WebSocketConfigurer {
-    private final Map<String, WebSocketSession> sessions = new ConcurrentHashMap<>();
+    private static final long TIMEOUT = java.time.Duration.ofSeconds(30).toNanos();
+
+    private static final class Connection {
+        final WebSocketSession socket;
+        final TokenService.User account;
+        volatile long lastPong = System.nanoTime();
+
+        Connection(WebSocketSession raw, TokenService.User account) {
+            socket = new ConcurrentWebSocketSessionDecorator(raw, 2000, 65536);
+            this.account = account;
+        }
+
+        boolean alive() {
+            return socket.isOpen() && System.nanoTime() - lastPong < TIMEOUT;
+        }
+    }
+
+    private final Map<String, Connection> sessions = new ConcurrentHashMap<>();
     private final TokenService tokens;
     private final ObjectMapper json;
     private final Store store;
@@ -39,8 +56,7 @@ public class StaffSocket extends TextWebSocketHandler implements WebSocketConfig
         try {
             var user = tokens.consume("ticket", ticket);
             if ("STAFF".equals(user.role())) {
-                session.getAttributes().put("account", user);
-                sessions.put(session.getId(), new ConcurrentWebSocketSessionDecorator(session, 2000, 65536));
+                sessions.put(session.getId(), new Connection(session, user));
                 return;
             }
         } catch (org.springframework.data.redis.RedisConnectionFailureException unavailable) {
@@ -57,20 +73,46 @@ public class StaffSocket extends TextWebSocketHandler implements WebSocketConfig
         sessions.remove(session.getId());
     }
 
+    // Only authenticated counter connections count. A stale login or an API poll is insufficient.
+    public boolean online() {
+        return sessions.values().stream().anyMatch(c -> c.alive() && tokens.current(c.account));
+    }
+
+    @Override
+    protected void handlePongMessage(WebSocketSession session, PongMessage message) {
+        var connection = sessions.get(session.getId());
+        if (connection != null) connection.lastPong = System.nanoTime();
+    }
+
+    public void heartbeat() {
+        broadcast(new PingMessage());
+    }
+
     @TransactionalEventListener
     public void notifyStaff(BookingService.Created data) {
         var event = Map.of("eventId", Store.id(), "type", "RESERVATION_CREATED", "occurredAt", store.now(), "data", data);
-        sessions.forEach((id, session) -> {
+        try {
+            broadcast(new TextMessage(json.writeValueAsString(event)));
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void broadcast(WebSocketMessage<?> message) {
+        sessions.forEach((id, c) -> {
             try {
-                var account = (TokenService.User) session.getAttributes().get("account");
-                if (!tokens.current(account)) {
-                    sessions.remove(id);
-                    session.close(CloseStatus.POLICY_VIOLATION);
+                if (c.alive() && tokens.current(c.account)) {
+                    c.socket.sendMessage(message);
                     return;
                 }
-                session.sendMessage(new TextMessage(json.writeValueAsString(event)));
-            } catch (IOException | IllegalStateException e) {
-                sessions.remove(id);
+            } catch (IOException | IllegalStateException ignored) {
+                // Drop the failed connection and let the browser reconnect with a fresh ticket.
+            }
+            sessions.remove(id, c);
+            try {
+                c.socket.close(CloseStatus.POLICY_VIOLATION);
+            } catch (IOException | IllegalStateException ignored) {
+                // Already disconnected.
             }
         });
     }

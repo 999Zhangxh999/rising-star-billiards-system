@@ -9,8 +9,12 @@ public record BusinessDay(String id, LocalDate businessDate, String openedBy, Lo
         return closedAt == null ? "OPEN" : "CLOSED";
     }
 
+    public static boolean bookingHours(LocalDateTime now) {
+        return now.getHour() >= 10;
+    }
+
     public boolean accepts(LocalDateTime now) {
-        return closedAt == null && businessDate.equals(now.toLocalDate()) && !now.isBefore(openedAt);
+        return bookingHours(now) && closedAt == null && businessDate.equals(now.toLocalDate()) && !now.isBefore(openedAt);
     }
 
     public LocalDateTime cap(LocalDateTime deadline) {

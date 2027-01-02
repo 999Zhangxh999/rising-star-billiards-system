@@ -24,6 +24,13 @@
   <button data-acct="1234">顾客 1234</button>
   <button data-acct="5678">顾客 5678</button>
 </div>
+<dialog id="bookingNotice" aria-labelledby="bookingTitle" aria-describedby="bookingReason">
+  <form method="dialog">
+    <h2 id="bookingTitle">暂不可预约</h2>
+    <p id="bookingReason"></p>
+    <button autofocus>我知道了</button>
+  </form>
+</dialog>
 <script src="/app.js"></script>
 </body>
 </html>

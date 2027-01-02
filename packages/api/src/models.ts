@@ -216,6 +216,7 @@ export type CustomerProfile = {
 }
 export type ProfileResult = { user: CustomerProfile; serverTime: Timestamp }
 export type StoreInfo = {
+  counterOnline: boolean; bookingWindowOpen: boolean; bookingHint: string; hours: string
   name: string; status: 'OPEN' | 'CLOSED'; statusText: string; accepting: boolean
   depositAmount: Amount; payMinutes: number; holdMinutes: number
 }

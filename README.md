@@ -30,7 +30,7 @@ pnpm install --frozen-lockfile
 scripts\start-all.cmd
 ~~~
 
-1. 打开 [吧台](http://127.0.0.1:5174/)，staff01 登录后打卡开班。
+1. 打开 [吧台](http://127.0.0.1:5174/)，staff01 登录后打卡开班，保持页面「实时同步」。线上预约限北京时间 10:00–24:00，未收班时次日 10:00 自动切换营业日。
 2. 打开 [顾客 H5](http://127.0.0.1:8787/) 或微信开发者工具导入 apps/billiard-miniapp，以 1234 或 5678 预约并模拟支付。
 3. 从吧台预约单开台，结账手工填实收。小程序选择老板工作台 admin01，刷新原营业日核对账目。初始密码见本机 .env.local 的 STAFF_PASSWORD 和 ADMIN_PASSWORD。
 4. 执行 scripts\start-all.cmd -CheckOnly 核对连接，scripts\stop-all.cmd 停止本启动器拉起的应用进程。保留数据库卷。

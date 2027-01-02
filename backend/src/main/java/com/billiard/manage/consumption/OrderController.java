@@ -56,6 +56,11 @@ class OrderController {
         return store.write(p.getName(), input, () -> orders.continuation(p.getName(), id, input.continueAsRegular));
     }
 
+    @GetMapping("/consumptions/live")
+    Api<OrderService.Live> liveOrders() {
+        return Api.ok(orders.live());
+    }
+
     @GetMapping("/consumptions")
     Api<?> list(@RequestParam(required=false) String businessDayId,
                 @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {

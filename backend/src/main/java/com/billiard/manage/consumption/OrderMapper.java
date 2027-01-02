@@ -31,6 +31,16 @@ interface OrderMapper {
         """)
     List<OrderService.Transfer> transfers(String day);
 
+    @Select("SELECT * FROM consumption_order WHERE ended_at IS NULL ORDER BY started_at,id")
+    List<Consumption> liveOrders();
+
+    @Select("""
+        SELECT t.order_id,t.from_table_id,t.to_table_id,t.moved_at,t.actor,t.from_rate
+        FROM table_transfer t JOIN consumption_order o ON o.id=t.order_id
+        WHERE o.ended_at IS NULL ORDER BY t.id
+        """)
+    List<OrderService.Transfer> liveTransfers();
+
     @Update("UPDATE consumption_order SET continue_as_regular=#{enabled} WHERE id=#{id} AND ended_at IS NULL")
     void continuation(String id, boolean enabled);
 

@@ -8,7 +8,7 @@ import type { Run } from './ShiftControls'
 
 export interface Operation { table: Table; bookingId?: string; closeId?: string }
 export function SessionDialog({ operation, run, done, busy, eligible }: {
-  operation: Operation; run: Run; done: () => void; busy: boolean; eligible: boolean
+  operation: Operation; run: Run; done: (closed: boolean) => void; busy: boolean; eligible: boolean
 }) {
   const { message } = App.useApp()
   const { table, bookingId, closeId } = operation
@@ -31,11 +31,11 @@ export function SessionDialog({ operation, run, done, busy, eligible }: {
       if (bookingId) return api.staff.arrive(bookingId, group ? { ...offer, type: 'GROUP' } : { tableId, type: 'REGULAR' }).then(result => { message.info(result.status==='FULFILLED_LATE' ? '通融开台成功，可在押金记录中另行确认全额退款' : refundLabel(result.refundStatus)) })
       return group ? api.staff.group(offer) : api.staff.regular(tableId)
     })
-    if (success) done()
+    if (success) done(Boolean(closeId))
   }
 
   return <Modal open title={tableName(table.code) + ' · ' + (closeId ? '关台' : bookingId ? '预约到店开台' : '现场开台')}
-    onCancel={busy ? undefined : done} maskClosable={!busy} keyboard={!busy} onOk={submit} confirmLoading={busy} okText={closeId ? '确认关台' : '确认开台'}
+    onCancel={busy ? undefined : () => done(false)} maskClosable={!busy} keyboard={!busy} onOk={submit} confirmLoading={busy} okText={closeId ? '确认关台' : '确认开台'}
     okButtonProps={{ disabled: !eligible || busy || Boolean(regularClose && money(amount) === null) || (group && (!validVoucher || money(amount) === null)) }}>
     <Space direction='vertical' size='middle' style={{ width: '100%' }}>
       {!eligible && !busy && <Alert type='warning' message='当前球台状态有变化，重新核对后再操作' />}

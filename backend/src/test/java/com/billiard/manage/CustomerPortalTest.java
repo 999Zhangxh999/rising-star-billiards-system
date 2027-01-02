@@ -46,7 +46,7 @@ class CustomerPortalTest {
         public Instant instant() { return time.atZone(getZone()).toInstant(); }
         public void setTime(LocalDateTime value) { time = value; }
         public void advance(Duration duration) { time = time.plus(duration); }
-        public void reset() { time = LocalDateTime.now(getZone()); }
+        public void reset() { time = LocalDate.now(getZone()).atTime(15, 0); }
         public long offsetSeconds() { return Duration.between(LocalDateTime.now(getZone()), time).getSeconds(); }
         void set(String value) { time = LocalDateTime.parse("2026-12-28T" + value); }
         void at(String value) { time = LocalDateTime.parse(value); }
@@ -63,6 +63,19 @@ class CustomerPortalTest {
 
     private String staff, boss, first, second;
 
+    @Autowired com.billiard.manage.notification.StaffSocket socket;
+    private org.springframework.web.socket.WebSocketSession counter;
+
+    private void connectCounter() throws Exception {
+        counter = CounterFixture.connection(post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText());
+        socket.afterConnectionEstablished(counter);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void disconnectCounter() {
+        if (counter != null) socket.afterConnectionClosed(counter, org.springframework.web.socket.CloseStatus.NORMAL);
+    }
+
     @BeforeEach
     void prepare() throws Exception {
         clock.set("19:00");
@@ -78,6 +91,7 @@ class CustomerPortalTest {
         db.update("UPDATE billiard_table SET reservation_paused=FALSE, enabled=TRUE");
         db.update("DELETE FROM billiard_table WHERE code='TEST-12'");
         prepareTokens();
+        connectCounter();
     }
 
     private void prepareTokens() throws Exception {

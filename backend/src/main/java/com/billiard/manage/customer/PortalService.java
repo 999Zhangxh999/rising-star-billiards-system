@@ -140,21 +140,23 @@ public class PortalService {
 
     /* ------------------------------ 门店 / 首页 / 地图 / 球台详情 ------------------------------ */
 
-    boolean accepting(LocalDateTime t) {
-        var day = days.current();
-        return days.accepting(day, t);
+    private Map<String, Object> storeView(LocalDateTime now) {
+        return storeView(days.availability(days.current(), now));
     }
 
-    public Map<String, Object> storeView(LocalDateTime t) {
-        boolean accepting = accepting(t);
+    private Map<String, Object> storeView(DayService.Availability availability) {
+        boolean accepting = availability.accepting();
         return map("name", PortalPolicy.STORE_NAME,
+                "counterOnline", availability.counterOnline(),
+                "bookingWindowOpen", availability.bookingWindowOpen(),
+                "bookingHint", availability.bookingHint(),
                 "status", accepting ? "OPEN" : "CLOSED",
                 "statusText", accepting ? "营业中" : "休息中",
                 "accepting", accepting,
                 "depositAmount", store.deposit(),
                 "holdMinutes", PortalPolicy.HOLD_MINUTES,
                 "payMinutes", PortalPolicy.PAY_MINUTES,
-                "address", null, "phone", null, "hours", null,
+                "address", null, "phone", null, "hours", "10:00–24:00",
                 "contactNote", PortalPolicy.STORE_CONTACT_NOTE);
     }
 
@@ -261,14 +263,15 @@ public class PortalService {
         var t = store.now();
         bookings.expire();
         var p = auth.profile(actor);
-        boolean accepting = accepting(t);
+        var availability = days.availability(days.current(), t);
+        boolean accepting = availability.accepting();
         boolean phoneAuthorized = p.phoneAuthorized() && p.phone() != null && !p.phone().isEmpty();
         String myActiveId = activeIdOf(actor);
         var items = mapper.tables().stream()
                 .map(row -> tableItem(row, actor, t, accepting, phoneAuthorized, myActiveId))
                 .toList();
         return map("businessDate", t.toLocalDate(), "dateLabel", dateLabel(t.toLocalDate()),
-                "accepting", accepting, "store", storeView(t), "myActive", activeSummary(actor, t),
+                "accepting", accepting, "store", storeView(availability), "myActive", activeSummary(actor, t),
                 "canReserve", accepting && phoneAuthorized && myActiveId == null,
                 "tables", items, "serverTime", t);
     }
@@ -280,11 +283,12 @@ public class PortalService {
         if (row == null) throw new com.billiard.manage.common.BusinessError(404, "TABLE_NOT_FOUND", "球台不存在");
         var p = auth.profile(actor);
         boolean phoneAuthorized = p.phoneAuthorized() && p.phone() != null && !p.phone().isEmpty();
-        var item = tableItem(row, actor, t, accepting(t), phoneAuthorized, activeIdOf(actor));
+        boolean accepting = days.accepting(days.current(), t);
+        var item = tableItem(row, actor, t, accepting, phoneAuthorized, activeIdOf(actor));
         item.put("depositAmount", store.deposit());
         item.put("holdMinutes", PortalPolicy.HOLD_MINUTES);
         item.put("payMinutes", PortalPolicy.PAY_MINUTES);
-        item.put("accepting", accepting(t));
+        item.put("accepting", accepting);
         item.put("myActive", activeSummary(actor, t));
         item.put("bookingRules", PortalPolicy.bookingRules());
         item.put("serverTime", t);

@@ -48,6 +48,9 @@ export function Counter() {
   const onDuty = shift.data?.onDuty === true
   const day = shift.data?.day
   const dayId = day?.id ?? ''
+  useEffect(() => {
+    void cache.invalidateQueries({queryKey: [...root, 'business-dates']})
+  }, [cache, dayId])
   const clock = board.data ? { serverTime: board.data.serverTime, receivedAt: board.dataUpdatedAt } : undefined
   const tables = board.data?.items ?? []
   const queue = useQuery({
@@ -56,8 +59,6 @@ export function Counter() {
     queryFn: () => api.staff.searchBookings({period, phone:tail, tableId:tableFilter, status, page, size:pageSize}),
     ...polling,
   })
-  const moves = useQuery({queryKey:[...root,'moves',dayId,selected], enabled: !!dayId && !!selected,
-    queryFn:api.staff.transfers,...polling})
   const previous = useRef<Set<string> | undefined>(undefined)
   const chime = useRef<AudioContext | undefined>(undefined)
   useEffect(() => {
@@ -96,7 +97,7 @@ export function Counter() {
   const orders = useQuery({
     queryKey: [...root, 'sessions', dayId], enabled: !!dayId && (tab === 'floor' || !!selected)
       && tables.some(t => t.status.startsWith('IN_USE')),
-    queryFn: () => allPages(p => api.staff.orders({ page: p, size: 100 })), ...polling,
+    queryFn: api.staff.liveOrders, ...polling,
   })
 
   useEffect(() => {
@@ -174,9 +175,9 @@ export function Counter() {
 
   const table = tables.find(t => t.id === selected)
   const reservation = active.data?.find(b => b.bookingId === table?.refId && b.tableId === table.id)
-  const order = orders.data?.find(o => o.id === table?.refId && o.tableId === table.id && o.status === 'IN_USE')
+  const order = orders.data?.orders.find(o => o.id === table?.refId && o.tableId === table.id && o.status === 'IN_USE')
   const results = queue.data?.items ?? []
-  const fee = order && moves.data && !moves.isError ? estimate(order,moves.data,serverNow(clock)) : null
+  const fee = order && orders.data && !orders.isError ? estimate(order,orders.data.transfers,serverNow(clock)) : null
   const occupancies = tables.filter(t => t.status.startsWith('IN_USE')).length
   const reservations = tables.filter(t => t.status === 'RESERVED' && !t.pendingPayment).length
   const blockers = [day && shift.data!.serverTime.slice(0,10) <= day.businessDate ? '次日零点后才能收班' : '', occupancies ? '使用中球台' : '', reservations ? '有效预约' : ''].filter(Boolean)
@@ -232,12 +233,12 @@ export function Counter() {
       <span>{board.data?'预约押金 ¥'+board.data.depositAmount:''}　 {clock?dayjs(serverNow(clock)).format('HH:mm:ss'):'—'}</span>
     </div>
     {(!live || !fresh) && <Alert showIcon type={fresh ? 'info' : 'warning'} className='connection-note'
-      message={fresh ? '实时推送暂不可用 · 使用服务端定时刷新' : '等待最新营业状态 · 暂停操作'}
+      message={fresh ? '吧台连接中断 · 页面定时刷新，重连后自动核对预约开放状态' : '等待最新营业状态 · 暂停操作'}
       action={<Button size='small' onClick={refresh}>重新读取</Button>} />}
     {uncertain && <Alert showIcon type='warning' className='connection-note' message='上一笔操作结果未知，请核对球台和单据'
       action={<Button disabled={!fresh || busy} onClick={() => modal.confirm({ title: '确认已核对服务器记录？',
         content: '请先从对应球台、消费单或押金记录确认是否已经生效。', onOk: () => {sessionStorage.removeItem('staff-review'); setUncertain(false)} })}>已核对</Button>} />}
-    {tab === 'floor' ? <Floor tables={tables} select={selectTable} orders={orders.data??[]} now={serverNow(clock)}/>
+    {tab === 'floor' ? <Floor tables={tables} select={selectTable} orders={orders.data?.orders??[]} now={serverNow(clock)}/>
       : tab==='settings'? <Settings/>
       : tab==='queue'? <section className="panel">
         <div className="panel-head"><h2>预约记录 · {queue.data?.total??0} 笔</h2><small>按预约时间从早到晚排列</small></div>
@@ -277,6 +278,7 @@ export function Counter() {
             mode={order.type === 'GROUP' ? 'remaining' : 'elapsed'} sample={clock} expire={refresh} />
           {order.type==='REGULAR' ? <p>预估费用　<b>{fee===null?'暂不可估算':'¥'+fee}</b> · 结账按现场实收登记</p>
             : <p>已使用 <Timer at={order.startedAt} mode="elapsed" sample={clock} expire={refresh}/></p>}
+          {order.businessDayId !== dayId && <Tag color="gold">跨日消费 · 结账记入开台营业日</Tag>}
           <p>开始 {dayjs(order.startedAt).format('MM-DD HH:mm:ss')}</p>
           {order.plannedEndAt && <p>预计结束 {dayjs(order.plannedEndAt).format('MM-DD HH:mm:ss')}</p>}
           {order.type === 'GROUP' && <p>表面金额 ¥{order.faceAmount ?? '—'} · {order.actualAmount === null ? '实收未确认' : '实收 ¥' + order.actualAmount}</p>}
@@ -313,6 +315,9 @@ export function Counter() {
     </Modal>}
     {operation && <SessionDialog operation={operation} busy={busy}
       eligible={canUse && !!tables.find(t => t.id === operation.table.id && t.enabled && !t.pendingPayment && t.status === operation.table.status && t.refId === operation.table.refId)}
-      run={run} done={() => setOperation(undefined)} />}
+      run={run} done={closed => {
+        setOperation(undefined)
+        if (closed) selectTable(undefined)
+      }} />}
   </main>
 }

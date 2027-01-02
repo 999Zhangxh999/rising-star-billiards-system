@@ -29,6 +29,13 @@ public class OrderService {
         this.days = days;
     }
 
+    public record Live(List<Consumption> orders, List<Transfer> transfers) {}
+
+    @org.springframework.transaction.annotation.Transactional(readOnly = true)
+    public Live live() {
+        return new Live(mapper.liveOrders(), mapper.liveTransfers());
+    }
+
     public List<Transfer> transfers(String day) {
         return mapper.transfers(day);
     }
@@ -46,7 +53,7 @@ public class OrderService {
     }
 
     public Consumption open(String actor, Open input, String booking) {
-        var day = days.requireDuty(actor);
+        var day = days.requireDutyForWrite(actor);
         var now = store.now();
         String id = Store.id();
         Consumption order;
@@ -86,7 +93,7 @@ public class OrderService {
 
     public Consumption transfer(String actor, String id, Move move) {
         var order = get(id);
-        sameDay(actor, order);
+        days.requireDutyForWrite(actor);
         validate(move.fromTableId != null && move.toTableId != null && !move.toTableId.isBlank()
                 && !move.fromTableId.equals(move.toTableId), "TRANSFER_INVALID", "请选择不同的目标球台");
         check(order.tableId().equals(move.fromTableId), "VERSION_CONFLICT", "原球台已变化，请刷新");
@@ -111,7 +118,7 @@ public class OrderService {
 
     public Consumption voidSession(String actor, String id, String tableId, String reason) {
         var order = get(id);
-        sameDay(actor, order);
+        days.requireDutyForWrite(actor);
         var now = store.now();
         requireLive(order, now);
         check(order.tableId().equals(tableId), "VERSION_CONFLICT", "场地已变化，请刷新");
@@ -124,7 +131,7 @@ public class OrderService {
 
     public Consumption continuation(String actor, String id, Boolean enabled) {
         var order = get(id);
-        sameDay(actor, order);
+        days.requireDutyForWrite(actor);
         validate(enabled != null && order.group(), "CONTINUATION_INVALID", "请选择团购单并指定是否转常规");
         requireLive(order, store.now());
         if (enabled != order.continueAsRegular()) {
@@ -136,7 +143,7 @@ public class OrderService {
 
     public Consumption close(String actor, String id, String actualAmount) {
         var order = get(id);
-        sameDay(actor, order);
+        days.requireDutyForWrite(actor);
         validate(!order.group() || actualAmount == null, "FIELD_FORBIDDEN", "团购实收由老板录入");
         var amount = order.group() ? null : Money.parse(actualAmount);
         var now = store.now();
@@ -153,7 +160,10 @@ public class OrderService {
         for (var order : mapper.due(store.now())) {
             finish(order, order.plannedEndAt(), null, "system");
             if (order.continueAsRegular()) {
-                var next = start(regular(Store.id(), order.businessDayId(), order.tableId(), null,
+                var current = days.rollover();
+                var dayId = current != null && !order.plannedEndAt().isBefore(current.openedAt())
+                        ? current.id() : order.businessDayId();
+                var next = start(regular(Store.id(), dayId, order.tableId(), null,
                         order.plannedEndAt(), "system", order.id()));
                 store.audit("system", "CONTINUE_REGULAR", order.id(), null, next.id(), null);
             }
@@ -218,6 +228,6 @@ public class OrderService {
     }
 
     private void sameDay(String actor, Consumption order) {
-        check(days.requireDuty(actor).id().equals(order.businessDayId()), "BUSINESS_DAY_CLOSED", "原营业日已结束");
+        check(days.requireDutyForWrite(actor).id().equals(order.businessDayId()), "BUSINESS_DAY_CLOSED", "原营业日已结束");
     }
 }

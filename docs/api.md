@@ -1,5 +1,14 @@
 # 三端接口速查
 
+## 吧台在线与跨日消费
+
+- GET /api/v1/customer/home 和 GET /api/v1/customer/map 的 store 统一返回 counterOnline（吧台实时连接有效）、bookingWindowOpen（北京时间 10:00 至 24:00 前）、hours（展示时间）、accepting（综合开放状态）、bookingHint（不可预约提示）。顾客端以 accepting 和场地 canReserve 为准。提交时若门店已关闭，返回 409 BUSINESS_DAY_NOT_OPEN。支付确认时若窗口已关闭，返回 PAY_CONFLICT 并按押金退款流程处理。
+- 吧台页面使用 POST /api/v1/auth/ws-ticket 换取一次性票据，连接 /ws/staff。服务端每 10 秒发送 Ping，30 秒未收到 Pong 时认定该连接离线。多窗口只需一个有效连接。单独登录 Swagger 或打卡无法模拟在线，联调时请保持吧台工作台打开。
+- GET /api/v1/staff/consumptions/live 对应 api.staff.liveOrders()，返回 orders 和 transfers，仅包含仍在进行的订单和对应换台记录，涵盖前一营业日开台的订单。历史账目仍使用原分页接口传 businessDayId。旧单结账时按原营业日归账，不能用当前营业日重编号。
+- 营业日切换在门店写锁下完成，审计动作 ROLLOVER_DAY。现有表结构可用，无需清库或重跑迁移。
+
+## 其他接口
+
 新版接口和三端操作见 [V11 吧台与三端联合验收](counter-v11.md)。
 
 [整合版接口及联合验收](integration-v9.md) · 先看五分钟锁台、申诉处理、营业日参数和数据库升级差异。

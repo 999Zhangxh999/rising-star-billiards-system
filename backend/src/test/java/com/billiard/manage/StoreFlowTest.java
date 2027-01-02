@@ -51,6 +51,7 @@ class StoreFlowTest {
     @Autowired JdbcTemplate db;
     @Autowired TestClock clock;
     @Autowired Store store;
+    @Autowired com.billiard.manage.businessday.DayService days;
     @Autowired BookingService bookings;
     @Autowired OrderService orders;
     @Value("${app.staff-password}") String staffPassword;
@@ -64,6 +65,18 @@ class StoreFlowTest {
     private static final String QUEUE = "/staff/reservations/";
     private static final String ORDER = "/staff/consumptions/";
     private static final Map<String, Boolean> CONFIRM = Map.of("lightsOff", true, "allTablesCleared", true, "noTablesInUse", true);
+
+    private org.springframework.web.socket.WebSocketSession counter;
+
+    private void connectCounter() throws Exception {
+        counter = CounterFixture.connection(post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText());
+        socket.afterConnectionEstablished(counter);
+    }
+
+    @org.junit.jupiter.api.AfterEach
+    void disconnectCounter() {
+        if (counter != null) socket.afterConnectionClosed(counter, org.springframework.web.socket.CloseStatus.NORMAL);
+    }
 
     @BeforeEach
     void prepare() throws Exception {
@@ -85,6 +98,7 @@ class StoreFlowTest {
         db.update("DELETE FROM billiard_table WHERE code='TEST-12'");
         db.update("UPDATE billiard_table SET reservation_paused=FALSE,enabled=TRUE,maintenance=FALSE");
         prepareTokens();
+        connectCounter();
     }
 
     private void prepareTokens() throws Exception {
@@ -133,9 +147,86 @@ class StoreFlowTest {
 
     private void tick() {
         store.maintenance(() -> {
+            days.rollover();
             bookings.expire();
             orders.expire();
         });
+    }
+
+    @Test
+    void bookingRequiresLiveCounterAndDaytimeEvenWithAnOpenShift() throws Exception {
+        clock.set("09:59:59");
+        post(staff, CLOCK_IN, Map.of());
+        var home = get(first, "/customer/home").get("store");
+        assertThat(home.path("bookingHint").asText()).contains("致电");
+        assertThat(home.path("counterOnline").asBoolean()).isTrue();
+        assertThat(home.path("bookingWindowOpen").asBoolean()).isFalse();
+        assertThat(call(first,"POST",RESERVE,Map.of("tableId","1"),409).asText()).isEqualTo("BUSINESS_DAY_NOT_OPEN");
+        disconnectCounter();
+        assertThat(get(first,"/customer/home").at("/store/bookingHint").asText()).contains("已打烊");
+        clock.set("10:00");
+        assertThat(get(first,"/customer/map").path("accepting").asBoolean()).isFalse();
+        assertThat(call(first,"POST",RESERVE,Map.of("tableId","1"),409).asText()).isEqualTo("BUSINESS_DAY_NOT_OPEN");
+        connectCounter();
+        var pending = reserve(first,"1");
+        disconnectCounter();
+        var conflict = pay(first,pending);
+        assertThat(conflict.path("status").asText()).isEqualTo("PAY_CONFLICT");
+        assertThat(conflict.path("refundStatus").asText()).isEqualTo("SUCCESS");
+        connectCounter();
+        var active = pay(first,reserve(first,"1"));
+        disconnectCounter();
+        assertThat(get(first,RESERVE+"/"+active.path("bookingId").asText()).path("status").asText()).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void groupConversionAtTenUsesNewDayEvenIfSchedulerWasLate() throws Exception {
+        var day = post(staff,CLOCK_IN,Map.of()).path("id").asText();
+        clock.advance(22*60);
+        var group = openGroup("1","dy2");
+        call(staff,"PATCH",ORDER+group.path("id").asText()+"/continuation",CONTINUE,200);
+        clock.advance(121);
+        tick();
+        tick();
+        assertThat(days.current().id()).isNotEqualTo(day);
+        var live = get(staff,ORDER+"live").path("orders");
+        assertThat(live.size()).isOne();
+        assertThat(live.at("/0/startedAt")).isEqualTo(group.get("plannedEndAt"));
+        assertThat(live.at("/0/businessDayId").asText()).isEqualTo(days.current().id());
+        assertThat(live.at("/0/dailyNo").asInt()).isOne();
+    }
+
+    @Test
+    void continuousShiftRollsExactlyOnceAndPreservesLiveOrdersAndDailyNumbers() throws Exception {
+        var yesterday = post(staff, CLOCK_IN, Map.of()).path("id").asText();
+        var original = post(staff,ORDER+"regular",Map.of("tableId","1"));
+        var path = ORDER + original.path("id").asText();
+        clock.advance(1439);
+        tick();
+        assertThat(days.current().id()).isEqualTo(yesterday);
+        assertThat(get(first,"/customer/tables").path("accepting").asBoolean()).isFalse();
+        clock.advance(1);
+        tick();
+        tick();
+        var current = get(staff,"/staff/business-days/current");
+        assertThat(current.path("onDuty").asBoolean()).isTrue();
+        assertThat(current.at("/day/businessDate").asText()).isEqualTo("2026-12-29");
+        assertThat(days.history()).hasSize(2);
+        assertThat(days.byId(yesterday).closedAt()).isEqualTo(store.now());
+        assertThat(days.attendance(yesterday).getFirst().clockOutAt()).isEqualTo(store.now());
+        assertThat(days.attendance(days.current().id()).getFirst().clockInAt()).isEqualTo(store.now());
+        assertThat(reserve(first,"3").path("dailyNo").asInt()).isOne();
+        assertThat(post(staff,ORDER+"regular",Map.of("tableId","4")).path("dailyNo").asInt()).isOne();
+        post(staff,path+"/transfer",Map.of("fromTableId","1","toTableId","2"));
+        var live = get(staff,ORDER+"live");
+        assertThat(live.path("orders").size()).isEqualTo(2);
+        assertThat(live.at("/orders/0/startedAt")).isEqualTo(original.path("startedAt"));
+        assertThat(live.at("/transfers/0/toTableId").asText()).isEqualTo("2");
+        var closed = post(staff,path+"/close",Map.of("actualAmount","80"));
+        assertThat(closed.path("businessDayId").asText()).isEqualTo(yesterday);
+        assertThat(get(staff,ORDER+"live").path("orders").size()).isOne();
+        assertThat(get(staff,"/staff/consumptions?businessDayId="+yesterday).at("/items/0/actualAmount").asText()).isEqualTo("80.00");
+        assertThat(get(staff,"/staff/consumptions").path("total").asInt()).isOne();
     }
 
     @Test
@@ -899,12 +990,29 @@ class StoreFlowTest {
     }
 
     @Test
+    void lastLiveConnectionControlsBookingEvenWithMultipleTabs() throws Exception {
+        post(staff, CLOCK_IN, Map.of());
+        var firstTab = counter;
+        connectCounter();
+        socket.afterConnectionClosed(firstTab, org.springframework.web.socket.CloseStatus.NORMAL);
+        socket.heartbeat();
+        org.mockito.Mockito.verify(counter).sendMessage(org.mockito.Mockito.isA(org.springframework.web.socket.PingMessage.class));
+        assertThat(get(first,"/customer/home").at("/store/accepting").asBoolean()).isTrue();
+        org.mockito.Mockito.when(counter.isOpen()).thenReturn(false);
+        assertThat(get(first,"/customer/home").at("/store/accepting").asBoolean()).isFalse();
+        socket.heartbeat();
+        org.mockito.Mockito.verify(counter).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
     void revokedStaffCannotReuseBearerOrSocketTicket() throws Exception {
         var ticket = post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText();
+        assertThat(socket.online()).isTrue();
         post(boss, "/auth/accounts/staff01/credentials", Map.of("currentPassword", adminPassword));
+        assertThat(socket.online()).isFalse();
         call(staff, "GET", "/auth/me", Map.of(), 401);
         call(boss, "GET", "/auth/me", Map.of(), 200);
-        var rejected = connection(ticket);
+        var rejected = CounterFixture.connection(ticket);
         socket.afterConnectionEstablished(rejected);
         org.mockito.Mockito.verify(rejected).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
     }
@@ -917,6 +1025,7 @@ class StoreFlowTest {
         assertThat(paths.path("/api/v1/admin/reservations").at("/get/summary").asText()).contains("全部预约");
         assertThat(paths.path("/api/v1/staff/appeals/{id}").at("/patch/summary").asText()).contains("驳回");
         assertThat(paths.has("/api/v1/admin/appeals/{id}")).isTrue();
+        assertThat(paths.path("/api/v1/staff/consumptions/live").at("/get/summary").asText()).contains("跨日");
         boolean memory = Boolean.TRUE.equals(db.execute((org.springframework.jdbc.core.ConnectionCallback<Boolean>)
                 c -> c.getMetaData().getURL().startsWith("jdbc:h2:mem:")));
         assertThat(paths.has("/api/v1/dev/reset")).isEqualTo(memory);
@@ -930,13 +1039,13 @@ class StoreFlowTest {
     void disconnectRequiresFreshTicketAndOnlyPaidBookingTriggersNotification() throws Exception {
         post(staff, CLOCK_IN, Map.of());
         String ticket = post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText();
-        var old = connection(ticket);
+        var old = CounterFixture.connection(ticket);
         socket.afterConnectionEstablished(old);
         socket.afterConnectionClosed(old, org.springframework.web.socket.CloseStatus.NORMAL);
-        var reused = connection(ticket);
+        var reused = CounterFixture.connection(ticket);
         socket.afterConnectionEstablished(reused);
         org.mockito.Mockito.verify(reused).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
-        var fresh = connection(post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText());
+        var fresh = CounterFixture.connection(post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText());
         socket.afterConnectionEstablished(fresh);
         try {
             var hold = reserve(first, "1");
@@ -950,12 +1059,4 @@ class StoreFlowTest {
         }
     }
 
-    private org.springframework.web.socket.WebSocketSession connection(String ticket) {
-        var session = org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
-        org.mockito.Mockito.when(session.getAttributes()).thenReturn(new java.util.HashMap<>());
-        org.mockito.Mockito.when(session.getUri()).thenReturn(java.net.URI.create("ws://localhost/ws/staff?ticket=" + ticket));
-        org.mockito.Mockito.when(session.getId()).thenReturn(Store.id());
-        org.mockito.Mockito.when(session.isOpen()).thenReturn(true);
-        return session;
-    }
 }
