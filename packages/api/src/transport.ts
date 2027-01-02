@@ -8,7 +8,7 @@ export interface Envelope<T = unknown> {
 }
 export interface Request {
   path: string
-  method: 'GET' | 'POST' | 'PATCH' | 'PUT'
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   headers: Record<string, string>
   body?: object
 }

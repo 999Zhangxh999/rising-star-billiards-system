@@ -45,6 +45,7 @@ await api.staff.setContinuation(order.id, false)
 | 管理页含停用项 | GET /staff/group-packages?includeDisabled=true | staff.allPackages() |
 | 新建 | POST /staff/group-packages | staff.createPackage(input) |
 | 修改、停用、恢复 | PATCH /staff/group-packages/{id} | staff.editPackage(id, changes) |
+| 删除 | DELETE /staff/group-packages/{id} | staff.deletePackage(id, key) |
 
 ```ts
 const offer = await api.staff.createPackage({
@@ -54,7 +55,9 @@ await api.staff.editPackage(offer.id, { name: '美团双人 3 小时', minutes: 
 await api.staff.editPackage(offer.id, { enabled: false }) // 停用
 ```
 
-新增时 applicableType 必填，取球台列表的 type 原值。历史通用套餐可补录台型。套餐写入返回 Offer。渠道取 MEITUAN、DOUYIN、OTHER。名称 1–64 字，minutes 为正整数分钟，金额为元的字符串，最多两位小数。新建默认启用，修改只传变化字段，恢复传 enabled 为 true。修改后刷新开台选择列表和管理列表。
+新增时 applicableType 必填，取球台列表的 type 原值。历史通用套餐可补录台型。新增和修改返回 Offer。渠道取 MEITUAN、DOUYIN、OTHER。名称 1–64 字，minutes 为正整数分钟，金额为元的字符串，最多两位小数。新建默认启用，修改只传变化字段，恢复传 enabled 为 true。修改后刷新开台选择列表和管理列表。
+
+删除无需请求体，成功返回含 id 的对象。启用、停用的套餐都能直接删除，删除后 includeDisabled=true 也不再返回。相同幂等键重试返回原结果。使用新键重复删除或编辑已删除的套餐返回 404，使用旧页面上的套餐开新单返回 422。操作后刷新开台选项和管理列表。
 
 已开单保留原套餐的渠道、名称、分钟数、表面金额和到期时间。开台直接选择套餐及可编辑的 faceAmount，oldSystemOpened 可省略。购买和核销由门店在外部平台完成，老板仅维护到账金额。
 

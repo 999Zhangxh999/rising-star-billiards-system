@@ -88,6 +88,7 @@ class SwaggerDocs {
             entry("close", "关台结账 / Close session"),
             entry("packages", "查询团购套餐 / List group deals"),
             entry("createPackage", "新增团购套餐 / Create group deal"),
+            entry("deletePackage", "删除团购套餐（保留已有订单） / Delete group deal"),
             entry("editPackage", "修改或启停团购套餐 / Update group deal"),
             entry("voidSession", "撤销误开台 / Void active session"),
             entry("maintenance", "设置维修状态 / Toggle maintenance"),

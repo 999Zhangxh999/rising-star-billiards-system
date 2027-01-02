@@ -192,3 +192,7 @@ SELECT business_day_id, SUM(deposit_revenue) AS retained FROM booking GROUP BY b
 ## V13 和 V14
 
 V13 增加账号会话版本、预约排序索引、退款任务。V14 通过 db/store 初始化 18 款套餐，dev 和 prod 启用。测试配置保留隔离样例。prod 从独立空库使用 db/production 的 V2 场地图，禁止把开发库切换为 prod 使用。默认迁移路径的 V6 是开发样例调整，生产路径跳过该迁移，核对最高版本而非迁移条数。部署与恢复见[门店联调与运维](门店联调与运维.md)。
+
+## V15 团购套餐删除
+
+group_package 新增可空的 deleted_at，已有套餐默认未删除。确认删除后在同一事务记录删除时间、关闭 enabled 并写入 PACKAGE_DELETE 审计。查询管理列表和开台校验均排除已删除套餐。原消费单使用开单时的快照，计时、营收与历史对账不受影响。升级前先备份，随后由 Flyway 自动执行，无需重建数据库。

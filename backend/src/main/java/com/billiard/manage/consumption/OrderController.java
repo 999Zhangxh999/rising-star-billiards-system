@@ -37,6 +37,11 @@ class OrderController {
         return store.write(p.getName(), input, () -> packages.save(p.getName(), null, input));
     }
 
+    @DeleteMapping("/group-packages/{id}")
+    Api<?> deletePackage(Principal p, @PathVariable String id) {
+        return store.write(p.getName(), id, () -> packages.delete(p.getName(), id));
+    }
+
     @PatchMapping("/group-packages/{id}")
     Api<?> editPackage(Principal p, @PathVariable String id, @RequestBody PackageService.PackageEdit input) {
         return store.write(p.getName(), input, () -> packages.save(p.getName(), id, input));

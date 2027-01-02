@@ -102,6 +102,14 @@ describe('admin contracts', () => {
 })
 
 describe('staff session operations', () => {
+  it('deletes a package without a body and keeps the retry key', async () => {
+    const { api, requests } = harness(() => response('OK'))
+    const key = '11111111-2222-4333-8444-555555555555'
+    await api.staff.deletePackage('mt3', key)
+    expect(requests[0]).toMatchObject({ method: 'DELETE', path: '/api/v1/staff/group-packages/mt3',
+      body: undefined, headers: { 'Idempotency-Key': key } })
+  })
+
   it('uses the consumption ID, explicit switches and retry keys', async () => {
     const { api, requests } = harness(() => response('OK'))
     const key = '11111111-2222-4333-8444-555555555555'

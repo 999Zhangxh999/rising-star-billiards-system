@@ -839,6 +839,36 @@ class StoreFlowTest {
     }
 
     @Test
+    void deletingOfferHidesItPermanentlyButKeepsExistingSessionsAndAudit() throws Exception {
+        call(staff,"DELETE",OFFERS+"/mt3",Map.of(),409);
+        post(staff,CLOCK_IN,Map.of());
+        var input = Map.of("name","测试券","channel","MEITUAN","minutes",60,"faceAmount","39","applicableType","星牌斯诺克");
+        var id = post(staff,OFFERS,input).get("id").asText();
+        var path = OFFERS+"/"+id;
+        var session = openGroup("1",id);
+        call(boss,"DELETE",path,Map.of(),403);
+        call(first,"DELETE",path,Map.of(),403);
+        var key = Store.id();
+        var result = call(staff,"DELETE",path,Map.of(),200,key);
+        assertThat(result.path("id").asText()).isEqualTo(id);
+        assertThat(call(staff,"DELETE",path,Map.of(),200,key)).isEqualTo(result);
+        assertThat(db.queryForObject("SELECT COUNT(*) FROM audit_log WHERE action_type='PACKAGE_DELETE'",Integer.class)).isOne();
+        assertThat(get(staff,OFFERS).toString()).doesNotContain(id);
+        assertThat(get(staff,OFFERS+"?includeDisabled=true").toString()).doesNotContain(id);
+        assertThat(call(staff,"DELETE",path,Map.of(),404).asText()).isEqualTo("PACKAGE_NOT_FOUND");
+        call(staff,"PATCH",path,Map.of("enabled",true),404);
+        assertThat(call(staff,"POST",ORDER+"group",Map.of("tableId","2","packageId",id),422).asText()).isEqualTo("PACKAGE_INVALID");
+        assertThat(get(staff,ORDER+"live").at("/orders/0/plannedEndAt")).isEqualTo(session.get("plannedEndAt"));
+        var closed = post(staff,ORDER+session.get("id").asText()+"/close",Map.of());
+        assertThat(closed.path("packageName").asText()).isEqualTo("测试券");
+        assertThat(closed.path("faceAmount").asText()).isEqualTo("39.00");
+        var disabled = post(staff,OFFERS,input).get("id").asText();
+        call(staff,"PATCH",OFFERS+"/"+disabled,Map.of("enabled",false),200);
+        call(staff,"DELETE",OFFERS+"/"+disabled,Map.of(),200);
+        assertThat(get(staff,OFFERS+"?includeDisabled=true").toString()).doesNotContain(disabled);
+    }
+
+    @Test
     void onlyOnDutyStaffCanMaintainOffersAndExistingSnapshotsSurviveChanges() throws Exception {
         var input = Map.of("name","活动","channel","MEITUAN","minutes",60,"faceAmount","39","applicableType","星牌斯诺克");
         call(boss,"POST",OFFERS,input,403);

@@ -94,6 +94,8 @@ export function createApi(transport: Transport) {
       allPackages: () => call<Offer[]>('/staff/group-packages?includeDisabled=true'),
       createPackage: (input: OfferInput, key?: string) =>
         call<Offer>('/staff/group-packages', 'POST', input, key),
+      deletePackage: (id: string, key?: string) =>
+        call<{ id: string }>('/staff/group-packages/' + encodeURIComponent(id), 'DELETE', undefined, key),
       editPackage: (id: string, input: Partial<OfferInput>, key?: string) =>
         call<Offer>('/staff/group-packages/' + id, 'PATCH', input, key),
       transfer: (id: string, fromTableId: string, toTableId: string, key?: string) =>

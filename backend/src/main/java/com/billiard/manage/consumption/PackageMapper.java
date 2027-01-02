@@ -1,14 +1,17 @@
 package com.billiard.manage.consumption;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import org.apache.ibatis.annotations.*;
 
 @Mapper
 interface PackageMapper {
-    @Select("SELECT * FROM group_package WHERE enabled=TRUE OR #{includeDisabled}=TRUE ORDER BY id")
+    String VISIBLE = "SELECT id,name,channel,minutes,face_amount,enabled,applicable_type FROM group_package WHERE deleted_at IS NULL";
+
+    @Select(VISIBLE + " AND (enabled=TRUE OR #{includeDisabled}=TRUE) ORDER BY id")
     List<PackageService.Offer> list(boolean includeDisabled);
 
-    @Select("SELECT * FROM group_package WHERE id=#{id}")
+    @Select(VISIBLE + " AND id=#{id}")
     PackageService.Offer find(String id);
 
     @Select("SELECT COUNT(*) FROM billiard_table WHERE type=#{type}")
@@ -22,7 +25,10 @@ interface PackageMapper {
 
     @Update("""
         UPDATE group_package SET name=#{name},channel=#{channel},minutes=#{minutes},
-            face_amount=#{faceAmount},enabled=#{enabled},applicable_type=#{applicableType} WHERE id=#{id}
+            face_amount=#{faceAmount},enabled=#{enabled},applicable_type=#{applicableType} WHERE id=#{id} AND deleted_at IS NULL
         """)
     void update(PackageService.Offer offer);
+
+    @Update("UPDATE group_package SET enabled=FALSE, deleted_at=#{now} WHERE id=#{id} AND deleted_at IS NULL")
+    int delete(String id, LocalDateTime now);
 }

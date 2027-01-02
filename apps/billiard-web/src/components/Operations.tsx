@@ -38,7 +38,18 @@ export function Packages({writable,run,tables}:Access & {tables:Ball[]}){
  {title:'名称',dataIndex:'name'},{title:'渠道',filters:['MEITUAN','DOUYIN','OTHER'].map(value=>({text:channelLabels[value],value})),
   onFilter:(value,o)=>o.channel===value,render:(_,o)=>channelLabels[o.channel]??o.channel},{title:'适用台型',render:(_,o)=>o.applicableType||'通用（旧套餐）'},{title:'时长（分钟）',dataIndex:'minutes'},
  {title:'表面金额（元）',dataIndex:'faceAmount'},{title:'状态',render:(_,o)=>o.enabled?'启用':'停用'},
- {title:'操作',render:(_,o)=><Button disabled={!writable||q.isError} onClick={()=>open(o)}>编辑及启停</Button>}]}/>
+ {title:'操作',width:204,render:(_,o)=><Space>
+   <Button disabled={!writable||q.isError} onClick={()=>open(o)}>编辑及启停</Button>
+   <Popconfirm title="确认删除团购套餐？" placement="topRight"
+     description={<div style={{maxWidth:280,overflowWrap:'anywhere'}}>
+       <strong>{channelLabels[o.channel]??o.channel} · {o.name}</strong>
+       <div>删除后无法在页面恢复。正在计时的订单和历史账目不受影响。</div>
+     </div>}
+     disabled={!writable||q.isError} okText="确认删除" cancelText="取消" okButtonProps={{danger:true,disabled:!writable||q.isError}}
+     onConfirm={async()=>{if(writable && !q.isError) await run(()=>staff.deletePackage(o.id))}}>
+     <Button danger disabled={!writable||q.isError}>删除</Button>
+   </Popconfirm>
+ </Space>}]}/>
  <Modal forceRender title="团购套餐" open={edit!==undefined} onCancel={()=>set(undefined)} okButtonProps={{disabled:!writable}} onOk={()=>form.submit()}>
  <Form form={form} layout="vertical" onFinish={async v=>{
  const input={...v,name:v.name.trim(),faceAmount:money(v.faceAmount)!}

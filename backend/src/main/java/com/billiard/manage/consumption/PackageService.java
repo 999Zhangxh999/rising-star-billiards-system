@@ -32,6 +32,16 @@ public class PackageService {
         return offer;
     }
 
+    public record Deleted(String id) {}
+
+    public Deleted delete(String actor, String id) {
+        days.requireDuty(actor);
+        var offer = found(mapper.find(id), "PACKAGE_NOT_FOUND", "套餐不存在或已删除");
+        check(mapper.delete(id, store.now()) == 1, "VERSION_CONFLICT", "套餐已变更，请刷新列表");
+        store.audit(actor, "PACKAGE_DELETE", id, offer.enabled ? "ENABLED" : "DISABLED", "DELETED", offer.name);
+        return new Deleted(id);
+    }
+
     public Offer save(String actor, String id, PackageEdit input) {
         days.requireDuty(actor);
         var old = id == null ? new Offer(Store.id(), "", "", 0, null, true, null)
