@@ -3,7 +3,7 @@ import type {
   Transfer, AdminBooking, AppealDecision, AppealFilters, AppealInput, BookingFilters, CustomerAppeal, CustomerHome,
   CustomerTable, ManagedAppeal, ProfileResult, StorePage, TableMap, Ticket, Timestamp,
   Arrival, Attendance, Board, Booking, ReportBreakdown, Correction, CorrectionInput, Day, GroupInput, Ledger,
-  Offer, OfferInput, Order, Overview, Page, Session, Shift, Table, TableInput,
+  Offer, OfferInput, Order, Overview, Page, RefundTask, Session, Shift, Table, TableInput,
 } from './models'
 export * from './models'
 export * from './transport'
@@ -37,6 +37,10 @@ export function createApi(transport: Transport) {
     call, refresh,
     login: (username: string, password: string) => login('/auth/login', { username, password }),
     mockLogin: (code: string) => login('/auth/wx-login', { code }),
+    async changeCredentials(username: string, currentPassword: string, newPassword?: string) {
+      await post<boolean>('/auth/accounts/' + encodeURIComponent(username) + '/credentials', { currentPassword, newPassword })
+      if (transport.load()?.user.id === username) transport.save(null)
+    },
     async logout() {
       const refreshToken = transport.load()?.refreshToken
       try { await post('/auth/logout', refreshToken ? { refreshToken } : {}) }
@@ -104,6 +108,10 @@ export function createApi(transport: Transport) {
       ticket: () => post<{ ticket: string }>('/auth/ws-ticket'),
     },
     admin: {
+      refundTasks: () => call<RefundTask[]>('/admin/refund-tasks'),
+      refundSummary: () => call<{stalled: number; inconsistent: number}>('/admin/refund-tasks/summary'),
+      retryRefund: (id: string, key?: string) =>
+        call<boolean>('/admin/refund-tasks/' + encodeURIComponent(id) + '/retry', 'POST', {}, key),
       ...appealApi('admin'),
       bookings: (params: BookingFilters) => call<Page<AdminBooking>>('/admin/reservations' + query(params)),
       tables: () => call<Board>('/admin/tables'),

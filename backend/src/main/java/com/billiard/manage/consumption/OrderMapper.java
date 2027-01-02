@@ -40,6 +40,12 @@ interface OrderMapper {
     @Select("SELECT * FROM consumption_order WHERE business_day_id=#{day} ORDER BY daily_no DESC")
     List<Consumption> list(String day);
 
+    @Select("SELECT COUNT(*) FROM consumption_order WHERE business_day_id=#{day}")
+    int count(String day);
+
+    @Select("SELECT * FROM consumption_order WHERE business_day_id=#{day} ORDER BY daily_no DESC LIMIT #{size} OFFSET #{offset}")
+    List<Consumption> page(String day, int size, long offset);
+
     @Select("SELECT * FROM consumption_order WHERE ended_at IS NULL AND planned_end_at<=#{now}")
     List<Consumption> due(LocalDateTime now);
 

@@ -40,6 +40,7 @@ class SecurityConfig {
                                 "/ws/staff", "/api/v1/auth/login", "/api/v1/auth/wx-login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/dev/integration").permitAll()
                         .requestMatchers("/api/v1/auth/ws-ticket").hasRole("STAFF")
+                        .requestMatchers("/api/v1/auth/accounts/**").hasAnyRole("STAFF", "ADMIN")
                         .requestMatchers("/api/v1/auth/**").authenticated()
                         .requestMatchers("/api/v1/customer/**", "/api/v1/dev/**").hasRole("CUSTOMER")
                         .requestMatchers(HttpMethod.GET, "/api/v1/staff/tables", "/api/v1/staff/reservations")
@@ -55,7 +56,12 @@ class SecurityConfig {
                     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                                     FilterChain chain) throws ServletException, IOException {
                         try (var trace = MDC.putCloseable("traceId", UUID.randomUUID().toString())) {
-                            authenticate(request.getHeader("Authorization"));
+                            try {
+                                authenticate(request.getHeader("Authorization"));
+                            } catch (org.springframework.dao.DataAccessException unavailable) {
+                                reject(response, 503, "ACCOUNT_UNAVAILABLE", "账号服务暂时不可用，请稍后重试");
+                                return;
+                            }
                             chain.doFilter(request, response);
                         }
                     }

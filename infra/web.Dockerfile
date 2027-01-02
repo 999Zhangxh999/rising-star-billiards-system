@@ -5,7 +5,8 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc tsconfig.base.json .
 COPY apps/billiard-miniapp/package.json apps/billiard-miniapp/
 COPY apps/billiard-web apps/billiard-web
 COPY packages/api packages/api
-RUN pnpm install --frozen-lockfile && pnpm build:web
+ARG VITE_STORE_MODE=development
+RUN pnpm install --frozen-lockfile && VITE_STORE_MODE=$VITE_STORE_MODE pnpm build:web
 
 FROM nginx:alpine
 COPY infra/nginx.conf /etc/nginx/conf.d/default.conf

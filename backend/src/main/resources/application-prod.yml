@@ -1,0 +1,26 @@
+spring:
+  flyway:
+    locations: classpath:db/migration,classpath:db/production,classpath:db/store
+  data:
+    redis:
+      timeout: 3s
+      connect-timeout: 3s
+  datasource:
+    hikari:
+      connection-timeout: 5000
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+server:
+  shutdown: graceful
+app:
+  secure-cookie: true
+  online-booking: false
+  staff-password: ${STAFF_PASSWORD}
+  admin-password: ${ADMIN_PASSWORD}
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

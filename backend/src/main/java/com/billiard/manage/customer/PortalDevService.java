@@ -249,6 +249,7 @@ public class PortalDevService {
     public Map<String, Object> confirmRefund(String bookingId) {
         store.maintenance(() -> {
             if (mapper.confirmRefund(bookingId) == 1) {
+                mapper.clearRefundTask(bookingId);
                 store.audit("system", "REFUND_CONFIRMED", bookingId, "REFUNDING", "SUCCESS", "仅沙盒模拟到账");
             }
             bookings.offsetRefund(bookingId);

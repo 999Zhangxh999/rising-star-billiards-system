@@ -19,6 +19,11 @@ class MockPaymentGateway implements PaymentGateway {
         return store.now();
     }
 
+    @Override
+    public String localResult() {
+        return store.refundMode();
+    }
+
     public String refund(String refundNo, String paymentNo, BigDecimal amount) {
         return store.refundMode();
     }

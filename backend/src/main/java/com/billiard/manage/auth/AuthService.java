@@ -32,18 +32,45 @@ public class AuthService {
     }
 
     User password(String username, String password) {
-        String key = "star:login:fail:" + username;
+        String key = "star:login:fail:" + username.strip().toLowerCase(java.util.Locale.ROOT);
         if (cache.locked(key)) {
             throw new BusinessError(429, "RATE_LIMITED", "登录失败次数过多，请稍后重试");
         }
         var account = accounts.find(username);
-        if (!encoder.matches(password, account == null ? dummyHash : account.passwordHash())
+        if (password.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72
+                || !encoder.matches(password, account == null ? dummyHash : account.passwordHash())
                 || account == null || !account.enabled()) {
             cache.fail(key);
             throw new BusinessError(401, "AUTH_INVALID_CREDENTIALS", "账号或密码错误");
         }
         cache.clear(key);
-        return new User(account.username(), account.role());
+        return new User(account.username(), account.role(), account.sessionVersion());
+    }
+
+    @org.springframework.transaction.annotation.Transactional
+    public void rotate(User actor, String username, String current, String replacement) {
+        var verified = password(actor.id(), current);
+        BusinessError.check(verified.equals(actor), "SESSION_CHANGED", "请重新登录");
+        if (!actor.id().equals(username) && !"ADMIN".equals(actor.role())) {
+            throw new BusinessError(403, "FORBIDDEN", "无操作权限");
+        }
+        var target = BusinessError.found(accounts.find(username), "ACCOUNT_NOT_FOUND", "账号不存在");
+        BusinessError.check(!actor.id().equals(username) || target.sessionVersion() == actor.version(),
+                "SESSION_CHANGED", "请重新登录");
+        if (!actor.id().equals(username) && !"STAFF".equals(target.role())) {
+            throw new BusinessError(403, "FORBIDDEN", "无操作权限");
+        }
+        String hash = null;
+        if (replacement != null) {
+            validate(!replacement.isBlank() && replacement.length() >= 12
+                    && replacement.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 72
+                    && !encoder.matches(replacement, target.passwordHash()), "PASSWORD_INVALID",
+                    "请输入不同于旧密码的新密码，至少 12 个字符，最多 72 字节");
+            hash = encoder.encode(replacement);
+        }
+        BusinessError.check(accounts.rotate(username, target.sessionVersion(), hash) == 1,
+                "SESSION_CHANGED", "账号状态已变化，请重新登录");
+        store.audit(actor.id(), hash == null ? "SESSION_REVOKE" : "PASSWORD_CHANGE", username, null, null, null);
     }
 
     User wechat(String code) {
@@ -55,7 +82,7 @@ public class AuthService {
                 if (customers.find(identity.id()) == null) throw e;
             }
         }
-        return new User(identity.id(), "CUSTOMER");
+        return new User(identity.id(), "CUSTOMER", 0);
     }
 
     public WechatAuthGateway.Customer customer(String id) {

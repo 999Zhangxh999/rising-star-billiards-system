@@ -32,10 +32,11 @@ export function Packages({writable,run,tables}:Access & {tables:Ball[]}){
  const open=(o:Offer|null)=>{set(o);form.resetFields();form.setFieldsValue(o?{...o,applicableType:o.applicableType??undefined,channel:o.channel as OfferInput['channel']}:{enabled:true,channel:'OTHER'})}
  return <section className="panel ledger">
  <Button type="primary" disabled={!writable} onClick={()=>open(null)}>新增团购套餐</Button>
- <p>仅影响新单，已有消费保留开台快照。请在外部平台核销。</p>
+ <p>请在美团或抖音核对券面时段、新客及预约条件。修改套餐仅影响新单。</p>
  {q.error && <Alert type="error" message={q.error.message}/>}
- <Table rowKey="id" dataSource={q.data} loading={q.isPending} columns={[
- {title:'名称',dataIndex:'name'},{title:'渠道',render:(_,o)=>channelLabels[o.channel]??o.channel},{title:'适用台型',render:(_,o)=>o.applicableType||'通用（旧套餐）'},{title:'时长（分钟）',dataIndex:'minutes'},
+ <Table rowKey="id" pagination={{defaultPageSize:20,showSizeChanger:true}} dataSource={q.data} loading={q.isPending} columns={[
+ {title:'名称',dataIndex:'name'},{title:'渠道',filters:['MEITUAN','DOUYIN','OTHER'].map(value=>({text:channelLabels[value],value})),
+  onFilter:(value,o)=>o.channel===value,render:(_,o)=>channelLabels[o.channel]??o.channel},{title:'适用台型',render:(_,o)=>o.applicableType||'通用（旧套餐）'},{title:'时长（分钟）',dataIndex:'minutes'},
  {title:'表面金额（元）',dataIndex:'faceAmount'},{title:'状态',render:(_,o)=>o.enabled?'启用':'停用'},
  {title:'操作',render:(_,o)=><Button disabled={!writable||q.isError} onClick={()=>open(o)}>编辑及启停</Button>}]}/>
  <Modal forceRender title="团购套餐" open={edit!==undefined} onCancel={()=>set(undefined)} okButtonProps={{disabled:!writable}} onOk={()=>form.submit()}>

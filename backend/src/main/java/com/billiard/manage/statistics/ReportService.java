@@ -43,8 +43,7 @@ public class ReportService {
         if (requested != null) return requested;
         var current = days.current();
         if (current != null) return current.id();
-        var history = days.history();
-        return history.isEmpty() ? null : history.getFirst().id();
+        return days.latestId();
     }
 
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)

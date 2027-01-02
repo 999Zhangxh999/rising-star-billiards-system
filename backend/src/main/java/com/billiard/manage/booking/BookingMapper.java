@@ -14,20 +14,43 @@ interface BookingMapper {
     @Select("SELECT * FROM booking WHERE business_day_id=#{day} ORDER BY daily_no DESC")
     List<Booking> list(String day);
 
+    String DETAIL = """
+        SELECT b.id AS booking_id,b.business_day_id,b.table_id,t.code AS table_code,b.name,
+               RIGHT(c.phone,4) AS phone_last4,
+               CASE WHEN #{showMasked} THEN CONCAT(LEFT(c.phone,3),'****',RIGHT(c.phone,4)) END AS masked_phone,
+               b.status,b.deposit_amount,b.deposit_revenue,NULL AS payment_no,b.created_at,p.paid_at,
+               b.pay_deadline,b.expires_at,b.timed_out_at,r.id AS refund_order_no,r.status AS refund_status,
+               #{now} AS server_time,TRUE AS mock_pay,b.cancelled_at,b.fulfilled_at,b.conflict_reason,b.daily_no
+        FROM booking b
+        JOIN customer c ON c.id=b.customer_id
+        JOIN billiard_table t ON t.id=b.table_id
+        LEFT JOIN payment_order p ON p.booking_id=b.id
+        LEFT JOIN refund_order r ON r.booking_id=b.id
+        """;
+    String QUEUE = " WHERE b.business_day_id=#{day} AND "
+            + "((#{status} IS NULL AND b.status <> 'PAY_CLOSED') OR b.status=#{status})";
+
+    @Select("SELECT COUNT(*) FROM booking b" + QUEUE)
+    int queueCount(String day, Status status);
+
+    @Select(DETAIL + QUEUE + " ORDER BY b.daily_no DESC LIMIT #{size} OFFSET #{offset}")
+    List<BookingService.Detail> queue(String day, Status status, int size, long offset,
+                                      boolean showMasked, LocalDateTime now);
+
     String FILTER = """
-        FROM booking b JOIN customer c ON c.id=b.customer_id
-        WHERE (#{fromTime} IS NULL OR b.created_at >= #{fromTime})
-          AND (#{untilTime} IS NULL OR b.created_at < #{untilTime})
-          AND (#{phone} IS NULL OR c.phone LIKE CONCAT('%', #{phone}))
-          AND (#{tableId} IS NULL OR b.table_id=#{tableId})
-          AND (#{status}='ALL' OR b.status=#{status} OR (#{status}='CURRENT' AND b.status IN ('WAIT_PAY','ACTIVE')))
+        WHERE (#{filter.fromTime} IS NULL OR b.created_at >= #{filter.fromTime})
+          AND (#{filter.untilTime} IS NULL OR b.created_at < #{filter.untilTime})
+          AND (#{filter.phone} IS NULL OR c.phone LIKE CONCAT('%', #{filter.phone}))
+          AND (#{filter.tableId} IS NULL OR b.table_id=#{filter.tableId})
+          AND (#{filter.status}='ALL' OR b.status=#{filter.status}
+            OR (#{filter.status}='CURRENT' AND b.status IN ('WAIT_PAY','ACTIVE')))
         """;
 
-    @Select("SELECT COUNT(*) " + FILTER)
-    int count(BookingService.Filter filter);
+    @Select("SELECT COUNT(*) FROM booking b JOIN customer c ON c.id=b.customer_id " + FILTER)
+    int count(@Param("filter") BookingService.Filter filter);
 
-    @Select("SELECT b.* " + FILTER + " ORDER BY b.created_at,b.daily_no LIMIT #{size} OFFSET #{offset}")
-    List<Booking> search(BookingService.Filter filter);
+    @Select(DETAIL + FILTER + " ORDER BY b.created_at,b.daily_no,b.id LIMIT #{filter.size} OFFSET #{filter.offset}")
+    List<BookingService.Detail> search(BookingService.Filter filter, boolean showMasked, LocalDateTime now);
 
     @Select("SELECT COUNT(*) FROM booking WHERE holding_customer=#{customer}")
     int active(String customer);

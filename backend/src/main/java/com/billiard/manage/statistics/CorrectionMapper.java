@@ -29,7 +29,10 @@ interface CorrectionMapper {
 
     @Select(READ + """
          AND (#{targetId} IS NULL OR a.target_id=#{targetId})
-         ORDER BY a.occurred_at DESC,a.id DESC
+         ORDER BY a.occurred_at DESC,a.id DESC LIMIT #{size} OFFSET #{offset}
         """)
-    List<Entry> list(String day, String targetId);
+    List<Entry> list(String day, String targetId, int size, long offset);
+
+    @Select("SELECT COUNT(*) FROM (" + READ + " AND (#{targetId} IS NULL OR a.target_id=#{targetId})) changes_for_day")
+    int count(String day, String targetId);
 }

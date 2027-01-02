@@ -39,6 +39,7 @@ class CorrectionController {
     @GetMapping
     Api<?> history(@RequestParam String businessDayId, @RequestParam(required=false) String targetId,
                    @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
-        return Api.ok(Page.of(corrections.list(businessDayId, targetId), page, size));
+        var rows = corrections.list(businessDayId, targetId, size, Page.offset(page, size));
+        return Api.ok(new Page<>(rows, corrections.count(businessDayId, targetId), page, size));
     }
 }

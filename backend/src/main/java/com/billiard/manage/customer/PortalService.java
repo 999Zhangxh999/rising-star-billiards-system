@@ -142,7 +142,7 @@ public class PortalService {
 
     boolean accepting(LocalDateTime t) {
         var day = days.current();
-        return day != null && day.accepts(t);
+        return days.accepting(day, t);
     }
 
     public Map<String, Object> storeView(LocalDateTime t) {
@@ -420,12 +420,9 @@ public class PortalService {
         int page = parseInt(pageInput, 1);
         int size = parseInt(sizeInput, 20);
         validate(page >= 1 && size >= 1 && size <= 100, "INVALID_PAGE", "分页参数有误");
-        List<PortalMapper.TicketRow> rows = mapper.ticketsOf(actor).stream()
-                .filter(r -> statuses.contains(r.status())).toList();
-        int total = rows.size();
-        int from = (int) Math.min(total, (long) (page - 1) * size);
-        int to = Math.min(total, from + size);
-        var items = rows.subList(from, to).stream().map(r -> ticketView(r, t)).toList();
+        int total = mapper.ticketCount(actor, statuses);
+        var items = mapper.ticketsOf(actor, statuses, size, (long) (page - 1) * size)
+                .stream().map(r -> ticketView(r, t)).toList();
         return map("items", items, "total", total, "page", page, "size", size, "tab", tab, "serverTime", t);
     }
 

@@ -56,6 +56,7 @@ class StoreFlowTest {
     @Value("${app.staff-password}") String staffPassword;
     @Value("${app.admin-password}") String adminPassword;
 
+    @Autowired com.billiard.manage.payment.RefundWorker refunds;
     private String staff, boss, first, second;
     private static final String CLOCK_IN = "/staff/attendance/clock-in";
     private static final String CLOSE_DAY = "/staff/business-days/close-and-clock-out";
@@ -878,6 +879,34 @@ class StoreFlowTest {
         var decision = call(staff,"PATCH","/staff/appeals/"+a.get("appealId").asText(),Map.of("result","ACCEPTED"),200);
         assertThat(decision.get("refundStatus").asText()).isEqualTo("REFUNDING");
         assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("20.00");
+        var task = get(boss, "/admin/refund-tasks").get(0);
+        refunds.process();
+        assertThat(get(boss, "/admin/refund-tasks").at("/0/attempts").asInt()).isOne();
+        var retryPath = "/admin/refund-tasks/" + task.get("refundId").asText() + "/retry";
+        call(staff, "POST", retryPath, Map.of(), 403);
+        call(boss, "POST", retryPath, Map.of(), 409);
+        db.update("UPDATE refund_task SET attempts=10");
+        clock.advance(1);
+        assertThat(get(boss, "/admin/refund-tasks/summary").get("stalled").asInt()).isOne();
+        post(boss, retryPath, Map.of());
+        db.update("UPDATE store_config SET refund_mode='SUCCESS'");
+        clock.advance(1);
+        refunds.process();
+        refunds.process();
+        assertThat(get(boss, "/admin/refund-tasks").size()).isZero();
+        assertThat(get(boss,"/admin/overview").get("depositRevenue").asText()).isEqualTo("0.00");
+        assertThat(db.queryForObject("SELECT id FROM refund_order",String.class)).isEqualTo(task.get("refundId").asText());
+    }
+
+    @Test
+    void revokedStaffCannotReuseBearerOrSocketTicket() throws Exception {
+        var ticket = post(staff, "/auth/ws-ticket", Map.of()).get("ticket").asText();
+        post(boss, "/auth/accounts/staff01/credentials", Map.of("currentPassword", adminPassword));
+        call(staff, "GET", "/auth/me", Map.of(), 401);
+        call(boss, "GET", "/auth/me", Map.of(), 200);
+        var rejected = connection(ticket);
+        socket.afterConnectionEstablished(rejected);
+        org.mockito.Mockito.verify(rejected).close(org.springframework.web.socket.CloseStatus.POLICY_VIOLATION);
     }
 
     @Test
@@ -923,6 +952,7 @@ class StoreFlowTest {
 
     private org.springframework.web.socket.WebSocketSession connection(String ticket) {
         var session = org.mockito.Mockito.mock(org.springframework.web.socket.WebSocketSession.class);
+        org.mockito.Mockito.when(session.getAttributes()).thenReturn(new java.util.HashMap<>());
         org.mockito.Mockito.when(session.getUri()).thenReturn(java.net.URI.create("ws://localhost/ws/staff?ticket=" + ticket));
         org.mockito.Mockito.when(session.getId()).thenReturn(Store.id());
         org.mockito.Mockito.when(session.isOpen()).thenReturn(true);

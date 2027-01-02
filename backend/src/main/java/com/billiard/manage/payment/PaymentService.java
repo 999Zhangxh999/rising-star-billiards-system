@@ -45,14 +45,15 @@ public class PaymentService {
         return paid;
     }
 
-    // Synchronous only for the local mock. Use an outbox before adding any real network side effect.
+    @org.springframework.transaction.annotation.Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public void refund(String booking, String reason, String actor) {
         var p = find(booking);
         if (p.refundOrderNo != null) return;
         check(p.paidAt != null, "PAYMENT_REQUIRED", "尚未支付");
         String id = Store.id();
-        var status = gateway.refund(id, p.paymentNo, p.amount);
+        var status = gateway.localResult();
         mapper.refund(id, booking, p.paymentNo, p.amount, status, reason, store.now());
+        if ("REFUNDING".equals(status)) mapper.enqueue(id, store.now());
         store.audit(actor, "REFUND", booking, null, p.amount, reason);
     }
 }

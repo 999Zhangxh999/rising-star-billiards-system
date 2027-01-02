@@ -5,7 +5,7 @@ springdoc:
     enabled: true
 spring:
   flyway:
-    locations: classpath:db/migration,classpath:db/demo
+    locations: classpath:db/migration,classpath:db/demo,classpath:db/store
 app:
   staff-password: ${STAFF_PASSWORD}
   admin-password: ${ADMIN_PASSWORD}

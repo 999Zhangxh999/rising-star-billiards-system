@@ -29,6 +29,16 @@ class AuthController {
         this.days = days;
     }
 
+    record Credentials(@NotBlank @Size(max=72) String currentPassword,
+                       @Size(max=72) String newPassword) {}
+
+    @PostMapping("/accounts/{username}/credentials")
+    Api<Boolean> changeCredentials(@AuthenticationPrincipal User user, @PathVariable String username,
+                                   @Valid @RequestBody Credentials input) {
+        auth.rotate(user, username, input.currentPassword(), input.newPassword());
+        return Api.ok(true);
+    }
+
     @PostMapping("/login")
     Api<Session> login(@Valid @RequestBody Login input, HttpServletResponse response) {
         return session(auth.password(input.username(), input.password()), response);
@@ -74,8 +84,11 @@ class AuthController {
         return Api.ok(new Session(session.accessToken(), null, user));
     }
 
+    @org.springframework.beans.factory.annotation.Value("${app.secure-cookie:false}")
+    private boolean secureCookie;
+
     private void cookie(HttpServletResponse response, String value, Duration ttl) {
         response.addHeader("Set-Cookie", ResponseCookie.from("starRefresh", value)
-                .path("/api/v1/auth").httpOnly(true).sameSite("Lax").maxAge(ttl).build().toString());
+                .path("/api/v1/auth").httpOnly(true).secure(secureCookie).sameSite("Lax").maxAge(ttl).build().toString());
     }
 }

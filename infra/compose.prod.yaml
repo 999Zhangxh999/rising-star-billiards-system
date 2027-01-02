@@ -1,0 +1,58 @@
+name: rising-star-store
+services:
+  mysql:
+    extends: {file: compose.yaml, service: mysql}
+    restart: unless-stopped
+  redis:
+    extends: {file: compose.yaml, service: redis}
+    restart: unless-stopped
+  app:
+    build:
+      context: ..
+      dockerfile: infra/backend.Dockerfile
+    restart: unless-stopped
+    stop_grace_period: 45s
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: "jdbc:mysql://mysql:3306/rising_star?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&sslMode=REQUIRED"
+      DB_PASSWORD: ${DB_PASSWORD:?required}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?required}
+      JWT_SECRET: ${JWT_SECRET:?required}
+      STAFF_PASSWORD: ${STAFF_PASSWORD:?required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?required}
+    depends_on:
+      mysql: {condition: service_healthy}
+      redis: {condition: service_healthy}
+  web:
+    extends: {file: compose.yaml, service: web}
+    build:
+      args: {VITE_STORE_MODE: onsite}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1/actuator/health | grep -q 'UP'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+  backup:
+    image: mysql:8.0
+    entrypoint: ["sh", "/jobs/backup.sh"]
+    restart: unless-stopped
+    environment:
+      MYSQL_PWD: ${DB_PASSWORD:?required}
+      TZ: Asia/Shanghai
+    volumes:
+      - ./backup.sh:/jobs/backup.sh:ro
+      - ${BACKUP_DIR:?set an absolute backup directory}:/backups
+    depends_on:
+      mysql: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "find /backups -name '*.sha256' -mmin -1560 | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+volumes:
+  mysql_data: {}

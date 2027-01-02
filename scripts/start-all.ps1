@@ -77,4 +77,5 @@ if (!$SkipMini) {
     }
     Write-Host 'Mini program OK. Import apps\billiard-miniapp in WeChat DevTools.'
 }
+if (!$CheckOnly) { Set-Content -LiteralPath "$logs/monitor.active" -Value $instance }
 Write-Host "Shared MySQL backend verified ($instance). Local development only. Payments are simulated."

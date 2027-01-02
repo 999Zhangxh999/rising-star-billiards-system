@@ -36,6 +36,21 @@ try {
     docker compose --env-file .env.local -f infra/compose.yaml -f infra/compose.local.yaml up -d --wait --wait-timeout 120 mysql redis
     if ($LASTEXITCODE) { throw 'Start Docker Desktop and check MySQL/Redis container logs.' }
     Write-Host "MySQL mode: http://127.0.0.1:$Port/actuator/health"
+    # Flyway runs on application startup. Preserve a pre-upgrade copy before opening the store.
+    $historySql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema=DATABASE() AND table_name='flyway_schema_history'"
+    $version = $historySql | docker compose --env-file .env.local -f infra/compose.yaml exec -T mysql sh -c 'export MYSQL_PWD=$MYSQL_PASSWORD; mysql -u rising_star -N rising_star'
+    if ($LASTEXITCODE) { throw 'Could not check database history' }
+    if ([int]$version -gt 0) {
+        $latest = 'SELECT MAX(CAST(version AS UNSIGNED)) FROM flyway_schema_history WHERE success=1' |
+            docker compose --env-file .env.local -f infra/compose.yaml exec -T mysql sh -c 'export MYSQL_PWD=$MYSQL_PASSWORD; mysql -u rising_star -N rising_star'
+        if ($LASTEXITCODE) { throw 'Could not read migration version' }
+        $target = Get-ChildItem backend/src/main/resources/db -Recurse -Filter 'V*__*.sql' |
+            ForEach-Object { if ($_.Name -match '^V([0-9]+)__') { [int]$Matches[1] } } |
+            Measure-Object -Maximum
+        if ([int]$latest -lt $target.Maximum) {
+            & ./scripts/backup-mysql.ps1
+        }
+    }
     Write-Host 'Use staff01 / admin01 with STAFF_PASSWORD / ADMIN_PASSWORD from .env.local.'
     & mvn -f backend/pom.xml -s infra/maven-central.xml clean spring-boot:run
     if ($LASTEXITCODE) { throw "Maven failed: $LASTEXITCODE" }

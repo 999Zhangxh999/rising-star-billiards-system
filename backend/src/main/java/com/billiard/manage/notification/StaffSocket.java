@@ -39,6 +39,7 @@ public class StaffSocket extends TextWebSocketHandler implements WebSocketConfig
         try {
             var user = tokens.consume("ticket", ticket);
             if ("STAFF".equals(user.role())) {
+                session.getAttributes().put("account", user);
                 sessions.put(session.getId(), new ConcurrentWebSocketSessionDecorator(session, 2000, 65536));
                 return;
             }
@@ -61,6 +62,12 @@ public class StaffSocket extends TextWebSocketHandler implements WebSocketConfig
         var event = Map.of("eventId", Store.id(), "type", "RESERVATION_CREATED", "occurredAt", store.now(), "data", data);
         sessions.forEach((id, session) -> {
             try {
+                var account = (TokenService.User) session.getAttributes().get("account");
+                if (!tokens.current(account)) {
+                    sessions.remove(id);
+                    session.close(CloseStatus.POLICY_VIOLATION);
+                    return;
+                }
                 session.sendMessage(new TextMessage(json.writeValueAsString(event)));
             } catch (IOException | IllegalStateException e) {
                 sessions.remove(id);

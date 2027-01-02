@@ -1,3 +1,4 @@
+import { environmentLabel } from '../environment'
 import { App, Button, Form, Input } from 'antd'
 import { useState } from 'react'
 import { api } from '../api/client'
@@ -26,7 +27,7 @@ export function Login() {
         </Form.Item>
         <Button block size='large' type='primary' htmlType='submit' loading={busy}>进入工作台</Button>
       </Form>
-      <small>内部联调环境 · 预约押金为模拟支付</small>
+      <small>{environmentLabel}</small>
     </section>
   </main>
 }

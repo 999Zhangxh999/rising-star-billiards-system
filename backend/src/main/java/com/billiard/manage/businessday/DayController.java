@@ -43,7 +43,7 @@ class DayController {
 
     @GetMapping("/attendance/me")
     Api<?> attendance(Principal p, @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
-        return Api.ok(Page.of(days.attendance(p.getName(), null), page, size));
+        return Api.ok(days.myAttendance(p.getName(), page, size));
     }
 
     @PostMapping("/business-days/close-and-clock-out")

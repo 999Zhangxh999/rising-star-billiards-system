@@ -1,6 +1,16 @@
 export type Role = 'CUSTOMER' | 'STAFF' | 'ADMIN'
 export type Amount = string
 export type Timestamp = string
+export interface RefundTask {
+  refundId: string
+  bookingId: string
+  paymentNo: string
+  amount: Amount
+  attempts: number
+  nextAt: Timestamp
+  lastError: string | null
+}
+
 export type Session = {
   user: { id: string; role: Role }
   accessToken: string

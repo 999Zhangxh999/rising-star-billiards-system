@@ -69,15 +69,11 @@ public class BookingService {
     }
 
     private Detail view(Booking b, boolean staff) {
-        return view(b, staff, staff);
-    }
-
-    private Detail view(Booking b, boolean staff, boolean showMasked) {
         var p = payments.find(b.id());
         String phone = auth.customer(b.customerId()).phone();
         String last = phone.substring(phone.length() - 4);
         return new Detail(b.id(), b.businessDayId(), b.tableId(), tables.get(b.tableId()).code(), b.name(), last,
-                showMasked ? phone.substring(0, 3) + "****" + last : null, b.status(), b.depositAmount(),
+                staff ? phone.substring(0, 3) + "****" + last : null, b.status(), b.depositAmount(),
                 staff ? b.depositRevenue() : null, staff ? null : p.paymentNo(), b.createdAt(), p.paidAt(),
                 b.payDeadline(), b.expiresAt(), b.timedOutAt(), p.refundOrderNo(), p.refundStatus(), store.now(), true,
                 b.cancelledAt(), b.fulfilledAt(), b.conflictReason(), b.dailyNo());
@@ -96,10 +92,8 @@ public class BookingService {
     }
 
     public Page<Detail> queue(String day, Booking.Status status, int page, int size, boolean showMasked) {
-        var rows = records(day).stream().filter(b -> status == null ? b.status() != PAY_CLOSED
-                : b.status() == status).toList();
-        var slice = Page.of(rows, page, size);
-        return new Page<>(slice.items().stream().map(b -> view(b, true, showMasked)).toList(), slice.total(), page, size);
+        var rows = mapper.queue(day, status, size, Page.offset(page, size), showMasked, store.now());
+        return new Page<>(rows, mapper.queueCount(day, status), page, size);
     }
 
     public record Search(String period, String phone, String tableId, String status, int page, int size) {}
@@ -129,7 +123,7 @@ public class BookingService {
         }
         var filter = new Filter(from, until, phone, request.tableId, status, request.size,
                 (long) (request.page - 1) * request.size);
-        var rows = mapper.search(filter).stream().map(b -> view(b, true)).toList();
+        var rows = mapper.search(filter, true, store.now());
         return new Page<>(rows, mapper.count(filter), request.page, request.size);
     }
 
@@ -151,7 +145,7 @@ public class BookingService {
         validate(me.phoneAuthorized() && me.phone() != null && !me.phone().isEmpty(),
                 "PHONE_NOT_AUTHORIZED", "请先授权微信手机号");
         var day = days.current();
-        check(day != null && day.accepts(now), "BUSINESS_DAY_NOT_OPEN", "门店未营业，暂不可预约");
+        check(days.accepting(day, now), "BUSINESS_DAY_NOT_OPEN", "门店未营业，暂不可预约");
         var table = tables.resolve(key);
         check(table.enabled() && !table.maintenance(), "TABLE_NOT_AVAILABLE", "该球台暂不开放");
         check(!table.reservationPaused(), "TABLE_RESERVATION_PAUSED", "该球台暂停预约");

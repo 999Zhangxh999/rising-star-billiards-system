@@ -1,7 +1,7 @@
 import { App, Alert, Checkbox, Input, Modal, Radio, Select, Space } from 'antd'
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { tableName, type Table } from '@star/api'
+import { channelLabels, tableName, type Table } from '@star/api'
 import { money, refundLabel } from '../counter'
 import { api } from '../api/client'
 import type { Run } from './ShiftControls'
@@ -45,7 +45,7 @@ export function SessionDialog({ operation, run, done, busy, eligible }: {
         {offers.isError && <Alert type='error' message='套餐加载失败，请稍后重试' />}
         <Select style={{ width: '100%' }} placeholder='选择已独立核销的套餐'
           notFoundContent={'暂无适用套餐 · ' + table.type} value={packageId || undefined}
-          options={validOffers.map(p => ({ label: p.name + " · " + p.minutes + " 分钟 · ¥" + p.faceAmount, value: p.id }))}
+          options={validOffers.map(p => ({ label: (channelLabels[p.channel] ?? p.channel) + " · " + p.name + " · " + p.minutes + " 分钟 · ¥" + p.faceAmount, value: p.id }))}
           onChange={id => { setConfirmed(false); setPackage(id); setAmount(validOffers.find(p => p.id === id)?.faceAmount ?? '') }} />
         <Checkbox checked={confirmed} onChange={e => setConfirmed(e.target.checked)}>确认团购券已在外部平台核销</Checkbox>
       </>}

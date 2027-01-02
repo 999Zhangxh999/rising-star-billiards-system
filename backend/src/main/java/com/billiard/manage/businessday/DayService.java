@@ -3,6 +3,7 @@ package com.billiard.manage.businessday;
 import java.time.LocalDateTime;
 import java.util.List;
 import com.billiard.manage.common.Store;
+import com.billiard.manage.common.Page;
 import com.billiard.manage.table.TableService;
 import org.springframework.stereotype.Service;
 import static com.billiard.manage.common.BusinessError.*;
@@ -11,6 +12,13 @@ import static com.billiard.manage.common.BusinessError.*;
 public class DayService {
     public record Attendance(String businessDayId, String staffId, LocalDateTime clockInAt, LocalDateTime clockOutAt) {}
     public record Confirm(boolean allTablesCleared, boolean noTablesInUse, boolean lightsOff) {}
+    @org.springframework.beans.factory.annotation.Value("${app.online-booking:true}")
+    private boolean onlineBooking;
+
+    public boolean accepting(BusinessDay day, LocalDateTime now) {
+        return onlineBooking && day != null && day.accepts(now);
+    }
+
     private final DayMapper mapper;
     private final Store store;
     private final TableService tables;
@@ -42,9 +50,20 @@ public class DayService {
         return mapper.onDuty(actor) > 0;
     }
 
-    public List<Attendance> attendance(String actor, String day) {
-        return mapper.attendance().stream().filter(a -> actor == null || actor.equals(a.staffId()))
-                .filter(a -> day == null || day.equals(a.businessDayId())).toList();
+    public Page<BusinessDay> history(int page, int size) {
+        return new Page<>(mapper.page(size, Page.offset(page, size)), mapper.countDays(), page, size);
+    }
+
+    public String latestId() {
+        return mapper.latestId();
+    }
+
+    public Page<Attendance> myAttendance(String actor, int page, int size) {
+        return new Page<>(mapper.myAttendance(actor, size, Page.offset(page, size)), mapper.countAttendance(actor), page, size);
+    }
+
+    public List<Attendance> attendance(String day) {
+        return day == null ? List.of() : mapper.attendance(day);
     }
 
     public BusinessDay requireDuty(String actor) {

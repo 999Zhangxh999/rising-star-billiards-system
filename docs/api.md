@@ -86,3 +86,14 @@
 - 消费单用 `GET /api/v1/staff/consumptions?businessDayId=...&page=1&size=20`，押金记录用 `GET /api/v1/staff/reservations?businessDayId=...&page=1&size=20`。传营业日 ID，不能直接传日历日期。省略时查当前营业日。
 - 预约和消费的 dailyNo 为整数。使用共享函数 dailyNumber 格式化为至少三位。预约、消费、账目、更正与管理端申诉页面按原单种类显示编号。旧版 ticketNo 字段保留兼容。所有写入继续使用原 UUID 和幂等键。
 - 预约列表的日期、月份按预约创建时间查询。账目按营业日归档，跨午夜继续归原营业日。
+
+## V13 账号和退款任务
+
+| 接口 | 约定 |
+|---|---|
+| POST /api/v1/auth/accounts/{username}/credentials | currentPassword 为当前登录者的密码。传 newPassword 改密，省略则撤销目标账号的全部现有登录。营业员只能操作自己，老板可操作自己及员工。新密码至少 12 字符、最多 72 个 UTF-8 字节。成功后目标账号须重新登录。 |
+| GET /api/v1/admin/refund-tasks | 老板查询待处理退款，优先展示重试次数高的 100 条，含 refundId、bookingId、paymentNo、amount、attempts、nextAt、lastError。 |
+| GET /api/v1/admin/refund-tasks/summary | stalled 包括未建任务、已达次数上限和处理超过 30 分钟的退款。inconsistent 为本地支付、退款和预约记录不一致笔数。 |
+| POST /api/v1/admin/refund-tasks/{id}/retry | 老板核对原退款单后恢复处理，id 为 refundId，使用 Idempotency-Key。仅已达到 10 次且 nextAt 已到的待退款单可操作。 |
+
+共享客户端提供 changeCredentials、admin.refundTasks、admin.refundSummary、admin.retryRefund。当前通过 Swagger 或共享客户端操作。退款任务每 15 秒扫描，每轮最多 20 笔，单笔领取 2 分钟，失败后从 30 秒起指数退避，上限 1 小时。真实渠道接入前必须按原单号查询退款状态并验证渠道签名及金额。

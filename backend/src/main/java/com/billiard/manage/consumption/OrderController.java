@@ -60,7 +60,7 @@ class OrderController {
     Api<?> list(@RequestParam(required=false) String businessDayId,
                 @RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
         var day = businessDayId == null ? days.current() : days.byId(businessDayId);
-        return Api.ok(Page.of(day == null ? List.of() : orders.list(day.id()), page, size));
+        return Api.ok(day == null ? Page.of(List.of(), page, size) : orders.page(day.id(), page, size));
     }
 
     @PostMapping("/consumptions/{kind:regular|group}")

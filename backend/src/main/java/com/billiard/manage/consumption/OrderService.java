@@ -33,6 +33,10 @@ public class OrderService {
         return mapper.transfers(day);
     }
 
+    public Page<Consumption> page(String day, int page, int size) {
+        return new Page<>(mapper.page(day, size, Page.offset(page, size)), mapper.count(day), page, size);
+    }
+
     public List<Consumption> list(String day) {
         return mapper.list(day);
     }

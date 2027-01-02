@@ -1,3 +1,4 @@
+import { environmentLabel } from '../environment'
 export const menu = [
   ['floor','营业情况','M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z'],
   ['queue','预约列表','M3 6h18v15H3z M3 10h18 M8 3v5 M16 3v5 M8 15h3 M14 15h2'],
@@ -14,6 +15,6 @@ export function Navigation({tab,onChange,count}:{tab:string;onChange:(id:string)
       <svg width="19" height="19" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.65" fill="none" strokeLinejoin="round" strokeLinecap="round"><path d={path}/></svg>
       {title}{key==='queue'&&count>0&&<b>{count}</b>}
     </button>)}</nav>
-    <div className="rail-footer">吧台工作台<small>联调环境 · 模拟押金支付</small></div>
+    <div className="rail-footer">吧台工作台<small>{environmentLabel}</small></div>
   </aside>
 }

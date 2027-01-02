@@ -34,12 +34,12 @@ class ReportController {
 
     @GetMapping("/business-days")
     Api<?> history(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="20") int size) {
-        return Api.ok(Page.of(days.history(), page, size));
+        return Api.ok(days.history(page, size));
     }
 
     @GetMapping("/attendance")
     Api<?> attendance(@RequestParam(required=false) String businessDayId) {
-        return Api.ok(days.attendance(null, reports.resolve(businessDayId)));
+        return Api.ok(days.attendance(reports.resolve(businessDayId)));
     }
 
     @GetMapping("/reports/ledger")

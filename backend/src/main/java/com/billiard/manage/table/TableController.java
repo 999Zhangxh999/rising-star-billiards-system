@@ -37,7 +37,7 @@ class TableController {
         bookings.expire();
         var now = store.now();
         var day = days.current();
-        boolean accepting = day != null && day.accepts(now);
+        boolean accepting = days.accepting(day, now);
         return Api.ok(Map.of("items", tables.list(accepting && (customer == null || !bookings.hasActive(customer)), customer != null), "serverTime", now,
                 "depositAmount", store.deposit(), "accepting", accepting));
     }
@@ -76,7 +76,7 @@ class TableController {
         return store.write(actor.getName(), input, () -> {
             var row = tables.save(actor.getName(), id, input);
             var day = days.current();
-            return tables.view(row, day != null && day.accepts(store.now()), false);
+            return tables.view(row, days.accepting(day, store.now()), false);
         });
     }
 

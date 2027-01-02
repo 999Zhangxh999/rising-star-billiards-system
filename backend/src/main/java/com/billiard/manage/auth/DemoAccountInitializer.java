@@ -40,7 +40,7 @@ class DemoAccountInitializer implements ApplicationRunner {
         if (password.isBlank()) throw new IllegalArgumentException("请设置测试账号的初始密码");
         var hash = new BCryptPasswordEncoder().encode(password);
         try {
-            staff.insert(new StaffAccountMapper.Account(username, hash, role, true));
+            staff.insert(new StaffAccountMapper.Account(username, hash, role, true, 0));
         } catch (DuplicateKeyException e) {
             if (staff.find(username) == null) throw e;
         }

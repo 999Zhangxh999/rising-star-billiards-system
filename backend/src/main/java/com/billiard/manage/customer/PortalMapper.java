@@ -84,8 +84,17 @@ interface PortalMapper {
     @Select(TICKET_SELECT + " WHERE b.holding_customer = #{customerId}")
     TicketRow activeTicket(String customerId);
 
-    @Select(TICKET_SELECT + " WHERE b.customer_id = #{customerId} ORDER BY b.created_at DESC, b.id DESC")
-    List<TicketRow> ticketsOf(String customerId);
+    String HISTORY = """
+         WHERE b.customer_id = #{customerId} AND b.status IN
+         <foreach collection="statuses" item="state" open="(" separator="," close=")">#{state}</foreach>
+        """;
+
+    @Select("<script>SELECT COUNT(*) FROM booking b " + HISTORY + "</script>")
+    int ticketCount(String customerId, List<String> statuses);
+
+    @Select("<script>" + TICKET_SELECT + HISTORY
+            + " ORDER BY b.created_at DESC, b.id DESC LIMIT #{size} OFFSET #{offset}</script>")
+    List<TicketRow> ticketsOf(String customerId, List<String> statuses, int size, long offset);
 
     /* ------------------------------ 申诉 ------------------------------ */
 
@@ -124,6 +133,9 @@ interface PortalMapper {
 
     @Update("UPDATE refund_order SET status = 'SUCCESS' WHERE booking_id = #{bookingId} AND status = 'REFUNDING'")
     int confirmRefund(String bookingId);
+
+    @Delete("DELETE FROM refund_task WHERE refund_id IN (SELECT id FROM refund_order WHERE booking_id=#{bookingId})")
+    void clearRefundTask(String bookingId);
 
     /* ------------------------------ 计数与演示（dev）辅助 ------------------------------ */
 

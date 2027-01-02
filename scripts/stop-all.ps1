@@ -1,5 +1,8 @@
 $ErrorActionPreference = 'Stop'
 Set-Location (Split-Path -Parent $PSScriptRoot)
+if (Test-Path -LiteralPath '.local/launch/monitor.active') {
+    Remove-Item -LiteralPath '.local/launch/monitor.active'
+}
 foreach ($name in @('customer','counter','backend')) {
     $file = ".local/launch/$name.json"
     if (!(Test-Path -LiteralPath $file)) { continue }
